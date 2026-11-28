@@ -179,13 +179,13 @@ pub(super) fn BetaTerms(ui: Ui) -> impl IntoView {
             ". This fee is your contribution as a volunteer beta tester. No particular result is guaranteed. PayPal handles credit purchases."
         </p>
         <p>
-            "By clicking “Submit”, you agree to use the builder and its output at your own risk. Both are provided without warranty of any kind, to the extent permitted by law."
+            "By purchasing the credits and clicking “Submit”, you agree to use the builder and its output at your own risk. Both are provided without warranty of any kind, to the extent permitted by law."
         </p>
         <p>
             "Generated systems are free to use for any purpose under "
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">
                 "CC BY 4.0"
-            </a>". Data will be used to debug the builder and may also be used to train AI models."
+            </a>". Force field files required to run simulations are distributed under their respective open source licenses. Data will be used to debug the builder and may also be used to train AI models."
         </p>
         <p>"If you don’t agree with these terms, do not press “Submit”."</p>
     }

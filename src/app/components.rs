@@ -245,6 +245,52 @@ pub(super) fn preview(ui: Ui) {
     });
     ui.viewer.send(Action::Preview(Panel::Load, models));
 }
+// Partition records refer to upload IDs. File indices keep two uploads with the same name distinct.
+pub(super) fn ligand_result_files(
+    ui: Ui,
+    partition: &Partition,
+    archives: &[std::sync::Arc<Vec<u8>>],
+) -> Vec<crate::viewer::LigandFile> {
+    use crate::viewer::LigandFile;
+    use std::collections::HashMap;
+    let descriptions = super::ligands::descriptions(ui, partition);
+    ui.files.with_untracked(|files| {
+        let mut multi_sdf = HashMap::new();
+        for (index, file) in files.iter().enumerate() {
+            if file.models.len() > 1 && file.models[0].upload.format == "sdf" {
+                for model in &file.models {
+                    multi_sdf.insert(model.upload.id.as_str(), index);
+                }
+            }
+        }
+        let mut groups = HashMap::new();
+        let mut result = Vec::new();
+        for (i, ((name, label, _), archive)) in descriptions.into_iter().zip(archives).enumerate() {
+            let source = partition
+                .ligand_details
+                .get(i)
+                .and_then(|d| d["source"].as_str());
+            if let Some(&file) = source.and_then(|id| multi_sdf.get(id)) {
+                let index = *groups.entry(file).or_insert_with(|| {
+                    result.push(LigandFile {
+                        name: files[file].name.clone(),
+                        grouped: true,
+                        members: Vec::new(),
+                    });
+                    result.len() - 1
+                });
+                result[index].members.push((label, archive.clone()));
+            } else {
+                result.push(LigandFile {
+                    name: name.clone(),
+                    grouped: false,
+                    members: vec![(name, archive.clone())],
+                });
+            }
+        }
+        result
+    })
+}
 fn checkbox(
     ui: Ui,
     label: String,

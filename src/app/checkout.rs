@@ -11,6 +11,7 @@ pub(super) struct Download {
     elapsed: f64,
     archive: std::sync::Arc<Vec<u8>>,
     coordinates: std::sync::Arc<Vec<u8>>,
+    ligand_files: Vec<crate::viewer::LigandFile>,
     ligands: Vec<std::sync::Arc<Vec<u8>>>,
 }
 
@@ -23,6 +24,10 @@ impl Download {
     }
 
     pub(super) fn preview(&self, viewer: Viewer) {
+        if !self.ligand_files.is_empty() {
+            viewer.send(Action::LigandResult(self.ligand_files.clone()));
+            return;
+        }
         viewer.send(Action::Show(Scene {
             path: String::new(),
             name: "system.cif".into(),
@@ -179,7 +184,18 @@ async fn run_submission(
     } else {
         None
     };
+    let ligand_files = if plan.membrane.is_none() && plan.solvent.is_none() {
+        ui.part.with_untracked(|part| {
+            part.as_ref()
+                .filter(|p| p.protein.is_none())
+                .map(|p| components::ligand_result_files(ui, p, &ligands))
+                .unwrap_or_default()
+        })
+    } else {
+        Vec::new()
+    };
     let result = Download {
+        ligand_files,
         storage_key,
         key: k.clone(),
         elapsed: js_sys::Date::now() - started,

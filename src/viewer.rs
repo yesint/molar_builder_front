@@ -65,7 +65,15 @@ pub enum Panel {
     Ligand,
     Assembly,
 }
+#[derive(Clone)]
+pub struct LigandFile {
+    pub name: String,
+    pub grouped: bool,
+    pub members: Vec<(String, std::sync::Arc<Vec<u8>>)>,
+}
+
 pub enum Action {
+    LigandResult(Vec<LigandFile>),
     Show(Scene),
     Preview(Panel, Vec<Preview>),
     Edit(bool),
@@ -76,7 +84,7 @@ impl Action {
         match self {
             Self::Preview(panel, _) => Some(*panel),
             Self::Show(scene) if scene.ligand.is_some() => Some(Panel::Ligand),
-            Self::Show(_) => Some(Panel::Assembly),
+            Self::LigandResult(_) | Self::Show(_) => Some(Panel::Assembly),
             Self::Edit(_) | Self::Save(_) => None,
         }
     }
@@ -134,6 +142,7 @@ struct Controller {
     canvas: HtmlCanvasElement,
     host: Option<ViewerHandle>,
     current: Option<Current>,
+    showing_ligand_result: bool,
     previews: BTreeMap<String, LoadedPreview>,
     plan: RwSignal<Plan>,
     editing: RwSignal<bool>,
@@ -155,6 +164,7 @@ impl Controller {
                     current.molecule.set_editing(enabled).await?;
                 }
             }
+            Action::LigandResult(files) => self.show_ligand_result(files).await?,
             Action::Show(scene) => self.show(scene).await?,
         }
         Ok(())
@@ -187,7 +197,8 @@ impl Controller {
         }
         self.start().await?;
         let host = self.host.as_ref().unwrap();
-        let replace = self.current.is_some()
+        let replace = self.showing_ligand_result
+            || self.current.is_some()
             || self
                 .previews
                 .keys()
@@ -221,6 +232,10 @@ impl Controller {
         host.update_now(|app| {
             if replace {
                 app.clear();
+                if self.showing_ligand_result {
+                    app.set_ui_visibility(false, true);
+                    self.showing_ligand_result = false;
+                }
                 previews.clear();
                 self.current = None;
                 self.editing.set(false);
@@ -303,6 +318,54 @@ impl Controller {
         })
     }
 
+    async fn show_ligand_result(&mut self, files: Vec<LigandFile>) -> Result<(), String> {
+        self.save().await?;
+        self.start().await?;
+        let mut parsed = Vec::with_capacity(files.len());
+        for file in files {
+            let mut members = Vec::with_capacity(file.members.len());
+            for (label, archive) in file.members {
+                let system = ligand_archive_system(&archive)?;
+                members.push((label, Box::new(SystemSource(Rc::new(system)))));
+            }
+            parsed.push((file.name, file.grouped, members));
+        }
+        self.current = None;
+        self.previews.clear();
+        self.editing.set(false);
+        self.showing_ligand_result = true;
+        self.host.as_ref().unwrap().update_now(move |app| {
+            app.clear();
+            app.set_ui_visibility(parsed.iter().any(|(_, grouped, _)| *grouped), true);
+            for (name, grouped, members) in parsed {
+                if grouped {
+                    let sources = members
+                        .into_iter()
+                        .map(|(label, source)| (label, source as Box<_>))
+                        .collect();
+                    let group = app.add_shared_group(sources, name)?;
+                    let (mol, reps) = app.group_rep_ids(group)?;
+                    for rep in reps {
+                        let (mi, ri) = app.resolve_rep(mol, rep)?;
+                        app.set_rep_style(mi, ri, "licorice")?;
+                        app.set_rep_color(mi, ri, "element")?;
+                    }
+                } else {
+                    for (label, source) in members {
+                        let index = app.add_shared_molecule(source, label)?;
+                        let mol = app.molecule_ids()[index];
+                        for rep in app.rep_ids(mol)? {
+                            app.remove_rep_by_id(mol, rep)?;
+                        }
+                        app.add_styled_rep(mol, "all", "licorice", "element")?;
+                    }
+                }
+            }
+            app.reset_view();
+            Ok(())
+        })
+    }
+
     async fn show(&mut self, scene: Scene) -> Result<(), String> {
         self.save().await?;
         let saved = scene
@@ -320,6 +383,13 @@ impl Controller {
         self.previews.clear();
         let host = self.host.as_ref().unwrap();
         host.clear().await?;
+        if self.showing_ligand_result {
+            host.update_now(|app| {
+                app.set_ui_visibility(false, true);
+                Ok(())
+            })?;
+            self.showing_ligand_result = false;
+        }
         self.current = None;
         self.editing.set(false);
         let mut layers = vec![];
@@ -394,6 +464,22 @@ impl Controller {
     }
 }
 
+fn ligand_archive_system(archive: &[u8]) -> Result<System, String> {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(Cursor::new(archive)).map_err(|e| e.to_string())?;
+    let name = zip
+        .file_names()
+        .find(|name| matches!(*name, "ligand/input.sdf" | "ligand/input.cif"))
+        .ok_or("Ligand coordinates are missing from the result archive")?
+        .to_owned();
+    let mut bytes = Vec::new();
+    zip.by_name(&name)
+        .map_err(|e| e.to_string())?
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    read_system(&name, bytes)
+}
+
 fn read_system(name: &str, bytes: Vec<u8>) -> Result<System, String> {
     let extension = name.rsplit('.').next().unwrap_or("cif");
     let mut reader =
@@ -446,6 +532,7 @@ pub async fn serve(
         canvas,
         host: None,
         current: None,
+        showing_ligand_result: false,
         previews: Default::default(),
         plan,
         editing,

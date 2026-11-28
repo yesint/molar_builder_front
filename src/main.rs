@@ -7,15 +7,8 @@ mod model;
 mod viewer;
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    use leptos::prelude::ElementChild;
-    if app::finish_paypal_tab() {
-        leptos::mount::mount_to_body(|| {
-            leptos::view! {
-                <main>
-                    <p>"Return to your MolAR builder tab to finish checkout."</p>
-                </main>
-            }
-        });
+    if let Some((id, outcome)) = app::paypal_return() {
+        leptos::mount::mount_to_body(move || leptos::view! { <app::PayPalReturn id outcome /> });
     } else {
         leptos::mount::mount_to_body(app::Builder);
     }

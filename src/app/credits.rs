@@ -5,39 +5,54 @@ const PENDING: &str = "molar-credit-purchase";
 const PAYPAL_TAB: &str = "molar-paypal-tab";
 const OUTCOME_PREFIX: &str = "molar-paypal-outcome-";
 
-pub fn finish_paypal_tab() -> bool {
-    let Ok(url) = web_sys::Url::new(&window().location().href().unwrap_or_default()) else {
-        return false;
-    };
+pub fn paypal_return() -> Option<(String, String)> {
+    let url = web_sys::Url::new(&window().location().href().ok()?).ok()?;
     if url.pathname() != "/credits" {
-        return false;
+        return None;
     }
-    let Some(id) = url.search_params().get("purchase") else {
-        return false;
-    };
-    let Some(outcome) = url.search_params().get("checkout") else {
-        return false;
-    };
-    if !matches!(outcome.as_str(), "return" | "cancel") {
-        return false;
+    let id = url.search_params().get("purchase")?;
+    let outcome = url.search_params().get("checkout")?;
+    if matches!(outcome.as_str(), "return" | "cancel")
+        && storage().ok()?.get_item(PAYPAL_TAB).ok().flatten().as_ref() == Some(&id)
+    {
+        Some((id, outcome))
+    } else {
+        None
     }
-    let Ok(session) = storage() else {
-        return false;
-    };
-    if session.get_item(PAYPAL_TAB).ok().flatten().as_ref() != Some(&id) {
-        return false;
-    }
+}
+
+#[component]
+pub fn PayPalReturn(id: String, outcome: String) -> impl IntoView {
+    let key = format!("{OUTCOME_PREFIX}{id}");
+    let expected = key.clone();
+    let listener = window_event_listener(leptos::ev::storage, move |event| {
+        // The builder removes this purchase's outcome after requesting focus.
+        if event.key().as_ref() == Some(&expected) && event.new_value().is_none() {
+            let _ = window().close();
+        }
+    });
+    on_cleanup(move || listener.remove());
     if let Ok(Some(local)) = window().local_storage() {
-        let _ = local.set_item(&format!("{OUTCOME_PREFIX}{id}"), &outcome);
+        let _ = local.set_item(&key, &outcome);
     }
-    let _ = window().close();
-    true
+    view! {
+        <main>
+            <p>"Your MolAR builder tab shows the payment status."</p>
+            <button on:click=move |_| {
+                let _ = window().close();
+            }>"Return to builder"</button>
+        </main>
+    }
 }
 
 // Open from the click handler while the browser still allows a new tab.
 fn paypal_tab() -> Option<web_sys::Window> {
     let tab = window()
-        .open_with_url_and_target("about:blank", "_blank")
+        .open_with_url_and_target_and_features(
+            "about:blank",
+            "_blank",
+            "popup=yes,width=540,height=740",
+        )
         .ok()??;
     if tab.set_opener(&wasm_bindgen::JsValue::NULL).is_err() {
         let _ = tab.close();
@@ -135,7 +150,6 @@ impl CreditPage {
                     return Err(error);
                 }
             };
-            self.balance.set(None);
             self.pending.set(Some(order.clone()));
             open_order(tab, &order)
         });
@@ -221,6 +235,9 @@ impl CreditPage {
                     if let Some(token) = result["token"].as_str() {
                         self.issued.set(token.into());
                     } else {
+                        if !self.token.with_untracked(|token| token.trim().is_empty()) {
+                            self.balance.set(Some(Some(cents)));
+                        }
                         self.clear();
                     }
                     return Ok(());
@@ -233,10 +250,10 @@ impl CreditPage {
 }
 
 #[component]
-fn CreditAmount(value: RwSignal<i64>, maximum: Signal<i64>) -> impl IntoView {
+fn CreditAmount(label: &'static str, value: RwSignal<i64>, maximum: Signal<i64>) -> impl IntoView {
     view! {
         <label>
-            "Purchase amount "
+            {label} " "
             <select on:change=move |ev| {
                 value.set(event_target_value(&ev).parse().unwrap_or(1))
             }>
@@ -324,6 +341,7 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
         };
         let key = format!("{OUTCOME_PREFIX}{}", order.purchase);
         if let Ok(Some(outcome)) = local.get_item(&key) {
+            let _ = window().focus();
             let _ = local.remove_item(&key);
             match outcome.as_str() {
                 "return" => page.confirm(),
@@ -417,7 +435,11 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
             </p>
             <section>
                 <h2>"Buy new token"</h2>
-                <CreditAmount value=new_amount maximum=Signal::derive(|| 20) />
+                <CreditAmount
+                    label="Purchase amount"
+                    value=new_amount
+                    maximum=Signal::derive(|| 20)
+                />
                 <button
                     disabled=move || unavailable() || !purchases()
                     on:click=move |_| page.buy(new_amount.get_untracked(), None)
@@ -433,7 +455,7 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                         type="text"
                         autocomplete="off"
                         spellcheck="false"
-                        disabled=move || page.busy.get()
+                        disabled=unavailable
                         on:input=move |ev| {
                             page.token.set(event_target_value(&ev));
                             page.balance.set(None);
@@ -461,11 +483,13 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                         })
                 }}
                 <div hidden=move || room.get() == 0 || !purchases()>
-                    <CreditAmount value=top_up maximum=room />
+                    <CreditAmount label="Top up amount" value=top_up maximum=room />
                     <button
                         disabled=unavailable
                         on:click=move |_| {
-                            page.buy(top_up.get_untracked(), Some(page.token.get_untracked()))
+                            let amount = top_up.get_untracked();
+                            top_up.set(1);
+                            page.buy(amount, Some(page.token.get_untracked()))
                         }
                     >
                         "Top up"

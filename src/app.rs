@@ -1,6 +1,6 @@
 mod checkout;
 mod credits;
-pub use credits::finish_paypal_tab;
+pub use credits::{PayPalReturn, paypal_return};
 mod dom;
 use dom::*;
 mod components;
