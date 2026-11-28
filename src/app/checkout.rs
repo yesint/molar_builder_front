@@ -82,7 +82,12 @@ pub(super) async fn save_file(name: &str, bytes: &[u8]) -> Result<(), String> {
     web_sys::Url::revoke_object_url(&url).map_err(|_| "Cannot release download URL".to_string())
 }
 
-async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), String> {
+async fn run_submission(
+    ui: Ui,
+    health: &Value,
+    token: String,
+    credit_notice: RwSignal<String>,
+) -> Result<(), String> {
     let started = js_sys::Date::now();
     // The Ligands step saves edits before the project becomes ready to submit.
     let plan = ui.plan.get_untracked();
@@ -106,7 +111,27 @@ async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), Str
             gloo_timers::future::TimeoutFuture::new(1200).await;
         }
     });
-    let r = api::post::<Value>("/api/build", &json!({"plan":plan,"token":token}), Some(&k)).await;
+    let r = async {
+        let response =
+            api::post_response("/api/build", &json!({"plan":plan,"token":token}), Some(&k))
+                .await
+                .map_err(|e| e.to_string())?;
+        let body: Value = response
+            .json()
+            .await
+            .map_err(|_| format!("Server returned HTTP {}", response.status()))?;
+        if !response.ok() {
+            if let Some(notice) = body["credit_notice"].as_str() {
+                credit_notice.set(notice.into());
+            }
+            return Err(body["error"]
+                .as_str()
+                .unwrap_or("Build request failed.")
+                .to_owned());
+        }
+        Ok(body)
+    }
+    .await;
     done.set(true);
     let result = r.inspect_err(|_| {
         ui.logs.update(|entries| {
@@ -224,6 +249,8 @@ fn summary(ui: Ui) -> impl IntoView {
         let p = ui.plan.get();
         let flags = ui.confirmed.get();
         let mut steps = vec![];
+        let dry_ligands =
+            ui.has_ligands() && !ui.has_protein() && p.membrane.is_none() && p.solvent.is_none();
         if ui.has_protein() && flags[Page::Protein as usize] {
             let mut details = vec![];
             if p.protein.orient && p.membrane.is_some() {
@@ -286,10 +313,10 @@ fn summary(ui: Ui) -> impl IntoView {
             }
             steps.push(with_details("Add solvent and ions", &details));
         }
-        steps.extend([
-            "Minimize assembled system".into(),
-            "Load final system".into(),
-        ]);
+        if !dry_ligands {
+            steps.push("Minimize assembled system".into());
+        }
+        steps.push("Load final system".into());
         steps
             .into_iter()
             .map(|s| view! { <li>{s}</li> })
@@ -361,6 +388,7 @@ fn BuildLog(ui: Ui) -> impl IntoView {
 }
 #[component]
 pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
+    let credit_notice = RwSignal::new(String::new());
     let archive_notice = RwSignal::new(String::new());
     let token = RwSignal::new(String::new());
     let token_status = RwSignal::new(String::new());
@@ -426,9 +454,10 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         if verified_token.with_untracked(|v| v.as_ref() != Some(&payment_token)) {
             return;
         }
+        credit_notice.set(String::new());
         archive_notice.set(String::new());
         ui.logs.set(vec![]);
-        ui.task(async move { run_submission(ui, &h, payment_token).await });
+        ui.task(async move { run_submission(ui, &h, payment_token, credit_notice).await });
     };
     let unsaved = RwSignal::new(false);
     Effect::new(move |_| {
@@ -503,6 +532,22 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 "Submit"
             </button>
         </div>
+        <p
+            id="build-credit-notice"
+            class="notice"
+            role="status"
+            hidden=move || credit_notice.with(String::is_empty)
+        >
+            <strong>{move || credit_notice.get()}</strong>
+        </p>
+        <p
+            id="assembly-error"
+            class="error"
+            role="alert"
+            hidden=move || ui.error(Page::Submit).with(String::is_empty)
+        >
+            {move || ui.error(Page::Submit).get()}
+        </p>
         <p
             id="build-token-status"
             role="status"
@@ -587,14 +632,6 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             id="assembly-progress"
             hidden=move || !ui.busy.get() || ui.stage.get() != Page::Submit
         ></progress>
-        <p
-            id="assembly-error"
-            class="error"
-            role="alert"
-            hidden=move || ui.error(Page::Submit).with(String::is_empty)
-        >
-            {move || ui.error(Page::Submit).get()}
-        </p>
         <ViewerSurface ui panel=Panel::Assembly />
     }
 }

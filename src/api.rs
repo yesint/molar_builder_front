@@ -33,15 +33,22 @@ pub async fn post<T: DeserializeOwned>(
     body: &impl Serialize,
     key: Option<&str>,
 ) -> Result<T, String> {
-    let mut r = Request::post(&url(path));
-    if let Some(k) = key {
-        r = r.header("X-Builder-Job", k);
-    }
-    check(r.json(body).map_err(|e| e.to_string())?.send().await)
+    check(post_response(path, body, key).await)
         .await?
         .json()
         .await
         .map_err(|e| e.to_string())
+}
+pub async fn post_response(
+    path: &str,
+    body: &impl Serialize,
+    key: Option<&str>,
+) -> Result<Response, gloo_net::Error> {
+    let mut r = Request::post(&url(path));
+    if let Some(k) = key {
+        r = r.header("X-Builder-Job", k);
+    }
+    r.json(body)?.send().await
 }
 pub async fn upload(f: &web_sys::File) -> Result<Vec<crate::model::Upload>, String> {
     let name = f.name();

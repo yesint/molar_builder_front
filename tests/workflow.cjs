@@ -90,6 +90,7 @@ async function ligand(page, webgpu) {
     await page.locator('#continue-no-membrane').click();
     await page.locator('#add-solvent').uncheck();
     await page.locator('#continue-solvent').click();
+    assert.doesNotMatch(await page.locator('#submit-summary').innerText(), /Minimize/);
 
 }
 
