@@ -80,7 +80,26 @@ impl Page {
     }
 }
 pub(super) fn route(ui: Ui) {
-    let hash = window().location().hash().unwrap_or_default();
+    let location = window().location();
+    let credits = location.pathname().as_deref() == Ok("/credits");
+    let switching = ui.credits.get_untracked() != credits;
+    if switching {
+        ui.credits.set(credits);
+    }
+    if credits {
+        if switching {
+            request_animation_frame(move || {
+                if let Some(heading) = document()
+                    .get_element_by_id("credits-heading")
+                    .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+                {
+                    let _ = heading.focus();
+                }
+            });
+        }
+        return;
+    }
+    let hash = location.hash().unwrap_or_default();
     let slug = match hash.trim_start_matches('#') {
         "assembly" => "submit",
         slug => slug,
@@ -96,7 +115,35 @@ pub(super) fn route(ui: Ui) {
     {
         let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&target));
     }
-    ui.stage.set(page);
+    if ui.stage.get_untracked() != page || switching {
+        if ui.stage.get_untracked() != page {
+            ui.stage.set(page);
+        }
+        request_animation_frame(move || {
+            if let Some(heading) = ui.headings[page as usize].get_untracked() {
+                let _ = heading.focus();
+            }
+        });
+    }
+}
+// Use the history API to keep the mounted project, including files and running jobs.
+pub(super) fn switch_mode(ui: Ui, event: web_sys::MouseEvent, path: &str) {
+    if event.button() != 0
+        || event.ctrl_key()
+        || event.meta_key()
+        || event.shift_key()
+        || event.alt_key()
+    {
+        return;
+    }
+    if let Ok(history) = window().history()
+        && history
+            .push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(path))
+            .is_ok()
+    {
+        event.prevent_default();
+        route(ui);
+    }
 }
 #[component]
 pub(super) fn StageHeading(ui: Ui, page: Page) -> impl IntoView {
@@ -166,8 +213,19 @@ pub(super) fn ViewerSurface(ui: Ui, panel: Panel) -> impl IntoView {
 fn Navigation(ui: Ui) -> impl IntoView {
     view! {
         <aside class="project-tree">
-            <h2>"Project"</h2>
-            <nav aria-label="Project sections">
+            <h2 class="mode-heading">
+                <a
+                    href=move || ui.credits.get().then(|| format!("/#{}", ui.stage.get().slug()))
+                    on:click=move |ev| {
+                        if ui.credits.get_untracked() {
+                            switch_mode(ui, ev, &format!("/#{}", ui.stage.get_untracked().slug()));
+                        }
+                    }
+                >
+                    "Project"
+                </a>
+            </h2>
+            <nav aria-label="Project sections" hidden=move || ui.credits.get()>
                 <ul>
                     {Page::ALL
                         .into_iter()
@@ -201,6 +259,21 @@ fn Navigation(ui: Ui) -> impl IntoView {
                         .collect_view()}
                 </ul>
             </nav>
+            <h2 class="mode-heading">
+                <a
+                    href="/credits"
+                    aria-current=move || ui.credits.get().then_some("page")
+                    on:click=move |ev| {
+                        if ui.credits.get_untracked() {
+                            ev.prevent_default();
+                        } else {
+                            switch_mode(ui, ev, "/credits");
+                        }
+                    }
+                >
+                    "Credits"
+                </a>
+            </h2>
         </aside>
     }
 }
@@ -238,7 +311,7 @@ pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl Int
             </header>
             <div class="project-layout">
                 <Navigation ui />
-                <div class="project-content">
+                <div class="project-content" hidden=move || ui.credits.get()>
                     <Stage ui page=Page::Components>
                         <components::ComponentsPage ui />
                     </Stage>
@@ -257,6 +330,9 @@ pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl Int
                     <Stage ui page=Page::Submit>
                         <checkout::SubmitPage ui />
                     </Stage>
+                </div>
+                <div class="project-content credits-page" hidden=move || !ui.credits.get()>
+                    <credits::Credits ui />
                 </div>
             </div>
         </main>

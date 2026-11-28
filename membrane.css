@@ -20,6 +20,10 @@ a { color: #275c50; }
 .project-tree ul { list-style: none; margin: 0 0 0 20px; padding: 0; border-left: 1px solid #c7d1cc; }
 .project-tree a { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; text-decoration: none; border-left: 3px solid transparent; margin-left: -2px; }
 .project-tree a[aria-current] { background: #e7eeea; border-color: #275c50; font-weight: 650; }
+.project-tree h2.mode-heading { padding: 0; margin: 0; }
+.project-tree nav + .mode-heading { margin-top: .5rem; }
+.mode-heading a:not([href]) { color: inherit; }
+.credits-page { max-width: 760px; }
 .tree-count { font-size: .875rem; color: #52615c; }
 .tree-check { color: #275c50; font-weight: 650; }
 .project-content { min-width: 0; }

@@ -7,8 +7,15 @@ mod model;
 mod viewer;
 #[cfg(target_arch = "wasm32")]
 fn main() {
-    if leptos::prelude::window().location().pathname().as_deref() == Ok("/credits") {
-        leptos::mount::mount_to_body(app::Credits);
+    use leptos::prelude::ElementChild;
+    if app::finish_paypal_tab() {
+        leptos::mount::mount_to_body(|| {
+            leptos::view! {
+                <main>
+                    <p>"Return to your MolAR builder tab to finish checkout."</p>
+                </main>
+            }
+        });
     } else {
         leptos::mount::mount_to_body(app::Builder);
     }

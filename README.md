@@ -18,7 +18,7 @@ The build writes the HTML, style sheet, WebAssembly module, generated browser lo
 trunk serve --port 8080
 ```
 
-The Submit page accepts a credit token and opens the Credits page in a separate tab. The Credits page supports balance checks, PayPal purchases and top-ups. Each USD 0.50 credit pays for one build, and a token can hold up to USD 10.00. The local service accepts manually issued testing tokens.
+Project and Credits share one tab. The sidebar and the Buy one link on Submit open Credits while the project stays mounted. Select Project to return to the same step with your inputs, progress and results. PayPal approval opens in a separate tab and the purchase completes in Credits. The Credits page supports balance checks, PayPal purchases and top-ups. Each USD 0.50 credit pays for one build, and a token can hold up to USD 10.00. The local service accepts manually issued testing tokens.
 
 ## Source and checks
 

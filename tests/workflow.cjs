@@ -56,6 +56,7 @@ async function ligand(page, webgpu) {
         name: 'methane.sdf', mimeType: 'chemical/x-mdl-sdfile', buffer: Buffer.from(methane),
     });
     await page.locator('#load-viewer[data-state=rendered]:visible').waitFor();
+    await page.getByRole('button', {name: 'Remove methane.sdf', exact: true}).waitFor();
     const canvas = page.locator('#load-viewer canvas');
     const all = page.locator('#load-ligands').getByLabel('All', {exact: true});
     const frame = webgpu ? () => page.evaluate(() => window.readViewerFrame()) : () => canvas.screenshot();

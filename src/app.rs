@@ -1,6 +1,6 @@
 mod checkout;
 mod credits;
-pub use credits::Credits;
+pub use credits::finish_paypal_tab;
 mod dom;
 use dom::*;
 mod components;
@@ -27,6 +27,7 @@ use web_sys::HtmlInputElement;
 struct Ui {
     plan: RwSignal<Plan>,
     stage: RwSignal<Page>,
+    credits: RwSignal<bool>,
     help: Modal,
     headings: [NodeRef<leptos::html::H2>; 6],
     panels: [NodeRef<leptos::html::Div>; 4],
@@ -129,7 +130,11 @@ impl Ui {
             }
     }
     fn go(self, step: Page) {
-        let _ = window().location().set_hash(step.slug());
+        if self.credits.get_untracked() {
+            self.stage.set(step);
+        } else {
+            let _ = window().location().set_hash(step.slug());
+        }
     }
     fn show_ligand(self, index: usize) {
         if let Some(p) = self.part.get_untracked()
@@ -180,6 +185,7 @@ pub fn Builder() -> impl IntoView {
     let ui = Ui {
         plan: RwSignal::new(Plan::default()),
         stage: RwSignal::new(Page::Components),
+        credits: RwSignal::new(false),
         help: Modal::new(),
         headings: std::array::from_fn(|_| NodeRef::new()),
         panels: std::array::from_fn(|_| NodeRef::new()),
@@ -223,15 +229,12 @@ pub fn Builder() -> impl IntoView {
         ui.editing,
     ));
     route(ui);
-    let routing = window_event_listener(leptos::ev::hashchange, move |_| {
-        route(ui);
-        request_animation_frame(move || {
-            if let Some(heading) = ui.headings[ui.stage.get_untracked() as usize].get_untracked() {
-                let _ = heading.focus();
-            }
-        });
+    let hash = window_event_listener(leptos::ev::hashchange, move |_| route(ui));
+    let history = window_event_listener(leptos::ev::popstate, move |_| route(ui));
+    on_cleanup(move || {
+        hash.remove();
+        history.remove();
     });
-    on_cleanup(move || routing.remove());
     let standby = NodeRef::<leptos::html::Div>::new();
     Effect::new(move |_| {
         let panel = match ui.stage.get() {
@@ -242,7 +245,7 @@ pub fn Builder() -> impl IntoView {
             _ => None,
         };
         let target = panel
-            .filter(|&p| ui.panel_visible(p))
+            .filter(|&p| !ui.credits.get() && ui.panel_visible(p))
             .map(|p| ui.panels[p as usize])
             .unwrap_or(standby);
         if let Some(host) = target.get()

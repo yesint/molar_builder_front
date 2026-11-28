@@ -2,6 +2,72 @@ use super::*;
 use serde::{Deserialize, Serialize};
 
 const PENDING: &str = "molar-credit-purchase";
+const PAYPAL_TAB: &str = "molar-paypal-tab";
+const OUTCOME_PREFIX: &str = "molar-paypal-outcome-";
+
+pub fn finish_paypal_tab() -> bool {
+    let Ok(url) = web_sys::Url::new(&window().location().href().unwrap_or_default()) else {
+        return false;
+    };
+    if url.pathname() != "/credits" {
+        return false;
+    }
+    let Some(id) = url.search_params().get("purchase") else {
+        return false;
+    };
+    let Some(outcome) = url.search_params().get("checkout") else {
+        return false;
+    };
+    if !matches!(outcome.as_str(), "return" | "cancel") {
+        return false;
+    }
+    let Ok(session) = storage() else {
+        return false;
+    };
+    if session.get_item(PAYPAL_TAB).ok().flatten().as_ref() != Some(&id) {
+        return false;
+    }
+    if let Ok(Some(local)) = window().local_storage() {
+        let _ = local.set_item(&format!("{OUTCOME_PREFIX}{id}"), &outcome);
+    }
+    let _ = window().close();
+    true
+}
+
+// Open from the click handler while the browser still allows a new tab.
+fn paypal_tab() -> Option<web_sys::Window> {
+    let tab = window()
+        .open_with_url_and_target("about:blank", "_blank")
+        .ok()??;
+    if tab.set_opener(&wasm_bindgen::JsValue::NULL).is_err() {
+        let _ = tab.close();
+        return None;
+    }
+    Some(tab)
+}
+fn open_order(tab: Option<web_sys::Window>, order: &Checkout) -> Result<(), String> {
+    let tab = tab.ok_or("Allow the PayPal tab, then select Continue with PayPal.")?;
+    let result = (|| {
+        let session = tab
+            .session_storage()
+            .ok()
+            .flatten()
+            .ok_or("Session storage is unavailable.")?;
+        session
+            .set_item(PAYPAL_TAB, &order.purchase)
+            .map_err(|_| "Cannot open the PayPal tab.")?;
+        session
+            .remove_item(PENDING)
+            .map_err(|_| "Cannot open the PayPal tab.")?;
+        tab.location()
+            .replace(&order.url)
+            .map_err(|_| "Cannot open PayPal.".into())
+    })();
+    if result.is_err() {
+        let _ = tab.close();
+    }
+    result
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Checkout {
@@ -33,7 +99,6 @@ struct CreditPage {
     dialog: Modal,
     token: RwSignal<String>,
     balance: RwSignal<Option<Option<i64>>>,
-    purchases: RwSignal<bool>,
 }
 
 impl CreditPage {
@@ -57,50 +122,60 @@ impl CreditPage {
         self.pending.set(None);
     }
     fn buy(self, credits: i64, token: Option<String>) {
+        let tab = paypal_tab();
         self.task(async move {
-            let store = storage()?;
-            let key = checkout::random_key()?;
-            let response: Value = api::post(
-                "/api/credits/buy",
-                &json!({"credits":credits,"token":token}),
-                Some(&key),
-            )
-            .await?;
-            if response["amount"] != json!({"currency_code":"USD","value":usd_value(credits * 50)})
-            {
-                return Err("The PayPal amount differs from the selected purchase.".into());
-            }
-            let url = response["url"]
-                .as_str()
-                .ok_or("Missing PayPal approval link.")?;
-            let target = web_sys::Url::new(url).map_err(|_| "Invalid PayPal approval link.")?;
-            if !matches!(
-                target.origin().as_str(),
-                "https://www.paypal.com" | "https://www.sandbox.paypal.com"
-            ) {
-                return Err("Unexpected PayPal approval link.".into());
-            }
-            let purchase = response["purchase"]
-                .as_str()
-                .ok_or("Missing PayPal order.")?
-                .to_string();
-            let order = Checkout {
-                key,
-                url: url.into(),
-                purchase,
+            let order = match Self::create_order(credits, token).await {
+                Ok(order) => order,
+                Err(error) => {
+                    if let Some(tab) = tab {
+                        let _ = tab.close();
+                    }
+                    return Err(error);
+                }
             };
-            store
-                .set_item(
-                    PENDING,
-                    &serde_json::to_string(&order).map_err(|e| e.to_string())?,
-                )
-                .map_err(|_| "Cannot save the pending purchase in this tab.")?;
-            self.pending.set(Some(order));
-            window()
-                .location()
-                .assign(url)
-                .map_err(|_| "Cannot open PayPal.".into())
+            self.balance.set(None);
+            self.pending.set(Some(order.clone()));
+            open_order(tab, &order)
         });
+    }
+    async fn create_order(credits: i64, token: Option<String>) -> Result<Checkout, String> {
+        let store = storage()?;
+        let key = checkout::random_key()?;
+        let response: Value = api::post(
+            "/api/credits/buy",
+            &json!({"credits":credits,"token":token}),
+            Some(&key),
+        )
+        .await?;
+        if response["amount"] != json!({"currency_code":"USD","value":usd_value(credits * 50)}) {
+            return Err("The PayPal amount differs from the selected purchase.".into());
+        }
+        let url = response["url"]
+            .as_str()
+            .ok_or("Missing PayPal approval link.")?;
+        let target = web_sys::Url::new(url).map_err(|_| "Invalid PayPal approval link.")?;
+        if !matches!(
+            target.origin().as_str(),
+            "https://www.paypal.com" | "https://www.sandbox.paypal.com"
+        ) {
+            return Err("Unexpected PayPal approval link.".into());
+        }
+        let purchase = response["purchase"]
+            .as_str()
+            .ok_or("Missing PayPal order.")?
+            .to_string();
+        let order = Checkout {
+            key,
+            url: url.into(),
+            purchase,
+        };
+        store
+            .set_item(
+                PENDING,
+                &serde_json::to_string(&order).map_err(|e| e.to_string())?,
+            )
+            .map_err(|_| "Cannot save the pending purchase in this tab.")?;
+        Ok(order)
     }
     fn cancel(self) {
         let Some(order) = self.pending.get_untracked() else {
@@ -144,7 +219,6 @@ impl CreditPage {
                     ));
                     if let Some(token) = result["token"].as_str() {
                         self.issued.set(token.into());
-                        self.dialog.open();
                     } else {
                         self.clear();
                     }
@@ -187,7 +261,7 @@ fn CreditAmount(value: RwSignal<i64>, maximum: Signal<i64>) -> impl IntoView {
 }
 
 #[component]
-pub fn Credits() -> impl IntoView {
+pub(super) fn Credits(ui: Ui) -> impl IntoView {
     let page = CreditPage {
         busy: RwSignal::new(false),
         message: RwSignal::new(String::new()),
@@ -196,7 +270,6 @@ pub fn Credits() -> impl IntoView {
         dialog: Modal::new(),
         token: RwSignal::new(String::new()),
         balance: RwSignal::new(None),
-        purchases: RwSignal::new(false),
     };
     let new_amount = RwSignal::new(1);
     let top_up = RwSignal::new(1);
@@ -222,20 +295,51 @@ pub fn Credits() -> impl IntoView {
             Ok(())
         });
     };
-    spawn_local(async move {
-        match api::get::<Value>("/api/health").await {
-            Ok(health) => {
-                let enabled = matches!(health["mode"].as_str(), Some("sandbox" | "production"));
-                page.purchases.set(enabled);
-                if !enabled {
-                    page.message.set(
-                        "This local server accepts testing tokens. PayPal purchases are disabled."
-                            .into(),
-                    );
-                }
-            }
-            Err(e) => page.message.set(e),
+    let purchases = move || {
+        ui.health
+            .with(|health| matches!(health["mode"].as_str(), Some("sandbox" | "production")))
+    };
+    let notifications = RwSignal::new(0_u32);
+    let events = window_event_listener(leptos::ev::storage, move |event| {
+        if event
+            .key()
+            .is_some_and(|key| key.starts_with(OUTCOME_PREFIX))
+        {
+            notifications.update(|n| *n = n.wrapping_add(1));
         }
+    });
+    on_cleanup(move || events.remove());
+    Effect::new(move |_| {
+        notifications.track();
+        if !ui.credits.get() || page.busy.get() {
+            return;
+        }
+        let Some(order) = page.pending.get() else {
+            return;
+        };
+        let Ok(Some(local)) = window().local_storage() else {
+            return;
+        };
+        let key = format!("{OUTCOME_PREFIX}{}", order.purchase);
+        if let Ok(Some(outcome)) = local.get_item(&key) {
+            let _ = local.remove_item(&key);
+            match outcome.as_str() {
+                "return" => page.confirm(),
+                "cancel" => page.cancel(),
+                _ => (),
+            }
+        }
+    });
+    Effect::new(move |_| {
+        if !page.issued.with(String::is_empty) {
+            if ui.credits.get() {
+                page.dialog.open();
+            } else {
+                page.dialog.close();
+            }
+        }
+    });
+    {
         let pending = storage()
             .ok()
             .and_then(|s| s.get_item(PENDING).ok().flatten())
@@ -255,15 +359,17 @@ pub fn Credits() -> impl IntoView {
                     .set("You have a pending purchase in this tab.".into());
             }
         }
-    });
+    }
     let saved = move |_| {
         page.dialog.close();
         page.issued.set(String::new());
         page.clear();
     };
     view! {
-        <main class="credits-page">
-            <h1>"Credits"</h1>
+        <div>
+            <h2 id="credits-heading" tabindex="-1">
+                "Credits"
+            </h2>
             <p>
                 "Each build costs USD 0.50. Buy credits with PayPal, then enter your token when you submit a job. You can top up the same token."
             </p>
@@ -279,7 +385,7 @@ pub fn Credits() -> impl IntoView {
                 <h2>"Buy new token"</h2>
                 <CreditAmount value=new_amount maximum=Signal::derive(|| 20) />
                 <button
-                    disabled=move || unavailable() || !page.purchases.get()
+                    disabled=move || unavailable() || !purchases()
                     on:click=move |_| page.buy(new_amount.get_untracked(), None)
                 >
                     "Buy with PayPal"
@@ -320,7 +426,7 @@ pub fn Credits() -> impl IntoView {
                             }
                         })
                 }}
-                <div hidden=move || room.get() == 0 || !page.purchases.get()>
+                <div hidden=move || room.get() == 0 || !purchases()>
                     <CreditAmount value=top_up maximum=room />
                     <button
                         disabled=unavailable
@@ -332,14 +438,34 @@ pub fn Credits() -> impl IntoView {
                     </button>
                 </div>
             </section>
-            <p role="status">{move || page.message.get()}</p>
+            <p role="status">
+                {move || {
+                    let message = page.message.get();
+                    if message.is_empty() && ui.health.with(|health| health["mode"] == "local") {
+                        "This local server accepts testing tokens. PayPal purchases are disabled."
+                            .into()
+                    } else {
+                        message
+                    }
+                }}
+            </p>
             {move || {
                 page.pending
                     .get()
                     .map(|order| {
                         view! {
                             <div class="actions">
-                                <a href=order.url>"Continue with PayPal"</a>
+                                <button
+                                    class="secondary"
+                                    disabled=move || page.busy.get()
+                                    on:click=move |_| {
+                                        if let Err(error) = open_order(paypal_tab(), &order) {
+                                            page.message.set(error);
+                                        }
+                                    }
+                                >
+                                    "Continue with PayPal"
+                                </button>
                                 <button
                                     disabled=move || page.busy.get()
                                     on:click=move |_| page.confirm()
@@ -371,6 +497,6 @@ pub fn Credits() -> impl IntoView {
                 <label>"Token " <input readonly prop:value=move || page.issued.get() /></label>
                 <button on:click=saved>"I saved my token"</button>
             </dialog>
-        </main>
+        </div>
     }
 }

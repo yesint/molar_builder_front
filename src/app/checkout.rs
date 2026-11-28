@@ -293,7 +293,7 @@ fn BuildLog(ui: Ui) -> impl IntoView {
     // The server returns the full log, including on polls with no new entries.
     let entries = Memo::new(move |_| ui.logs.get());
     Effect::new(move |_| {
-        if ui.stage.get() == Page::Submit && !entries.with(Vec::is_empty) {
+        if !ui.credits.get() && ui.stage.get() == Page::Submit && !entries.with(Vec::is_empty) {
             request_animation_frame(move || {
                 if let Some(log) = log.get_untracked() {
                     log.set_scroll_top(log.scroll_height());
@@ -439,7 +439,8 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 "Submit"
             </button>
             <p hidden=done>
-                "Don’t have a payment token? " <a href="/credits" target="_blank" rel="noopener">
+                "Don’t have a payment token? "
+                <a href="/credits" on:click=move |ev| switch_mode(ui, ev, "/credits")>
                     "Buy one"
                 </a>
             </p>
