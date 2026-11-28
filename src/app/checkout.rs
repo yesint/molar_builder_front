@@ -457,7 +457,7 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         <div id="submission-fee" class="notice">
             <BetaTerms ui />
         </div>
-        <div class="actions">
+        <div class="actions submit-token-row" hidden=done>
             <label hidden=done>
                 "Token "
                 <input
@@ -482,28 +482,30 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             >
                 "Submit"
             </button>
-            <p
-                id="build-token-status"
-                role="status"
-                hidden=move || done() || ui.busy.get() || token_status.with(String::is_empty)
-            >
-                {move || token_status.get()}
-                {move || {
-                    if !token.with(|s| s.is_empty())
-                        && (!ui.ready() || !ui.confirmed.get()[Page::Solvent as usize])
-                    {
-                        " Complete the project steps before submitting."
-                    } else {
-                        ""
-                    }
-                }}
-            </p>
-            <p hidden=done>
-                "Don’t have a payment token? "
-                <a href="/credits" on:click=move |ev| switch_mode(ui, ev, "/credits")>
-                    "Buy one"
-                </a>
-            </p>
+        </div>
+        <p
+            id="build-token-status"
+            role="status"
+            hidden=move || done() || ui.busy.get() || token_status.with(String::is_empty)
+        >
+            {move || token_status.get()}
+            {move || {
+                if !token.with(|s| s.is_empty())
+                    && (!ui.ready() || !ui.confirmed.get()[Page::Solvent as usize])
+                {
+                    " Complete the project steps before submitting."
+                } else {
+                    ""
+                }
+            }}
+        </p>
+        <p hidden=done>
+            "Don’t have a payment token? "
+            <a href="/credits" on:click=move |ev| switch_mode(ui, ev, "/credits")>
+                "Buy one"
+            </a>
+        </p>
+        <div class="actions" hidden=move || ui.result.with(Option::is_none)>
             <p
                 id="assembly-unsaved-warning"
                 class="notice"
@@ -522,9 +524,6 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 {move || if done() { "Save ZIP" } else { "Save previous ZIP" }}
             </button>
             <a id="assembly-archive" download="assembly.zip" hidden></a>
-            <a id="force-field-download" href=api::url("/api/assembly/force-field.zip")>
-                "Download CHARMM36 / CGenFF force field"
-            </a>
             <button
                 id="retry-viewer"
                 type="button"
@@ -534,6 +533,11 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 "Retry viewer"
             </button>
         </div>
+        <p>
+            <a id="force-field-download" href=api::url("/api/assembly/force-field.zip")>
+                "Download CHARMM36 / CGenFF force field"
+            </a>
+        </p>
         <p id="archive-notice" role="status" hidden=move || archive_notice.with(String::is_empty)>
             {move || archive_notice.get()}
         </p>

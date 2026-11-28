@@ -533,6 +533,9 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                     }
                 }}
             </h2>
+            <p hidden=move || {
+                !page.issued.with(String::is_empty)
+            }>"This may take a couple of minutes."</p>
             <div hidden=move || page.issued.with(String::is_empty)>
                 <p>
                     <strong>

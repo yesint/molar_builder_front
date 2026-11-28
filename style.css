@@ -34,3 +34,6 @@ footer { margin-top: 28px; }
 .credits-page input, .credits-page select, #credit-token-dialog input, #build-token { padding: .45rem .6rem; font: inherit; max-width: 100%; }
 #credit-token-dialog { max-width: min(34rem, 90vw); border: 1px solid #869e93; border-radius: 5px; padding: 1.5rem; }
 #credit-token-dialog input { display: block; width: 100%; font-family: monospace; }
+
+.submit-token-row { align-items: center; }
+.submit-token-row label { margin: 0; }
