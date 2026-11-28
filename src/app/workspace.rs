@@ -331,9 +331,7 @@ pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl Int
                         <checkout::SubmitPage ui />
                     </Stage>
                 </div>
-                <div class="project-content credits-page" hidden=move || !ui.credits.get()>
-                    <credits::Credits ui />
-                </div>
+                <credits::Credits ui />
             </div>
         </main>
         <dialog

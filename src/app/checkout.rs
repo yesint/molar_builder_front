@@ -84,13 +84,15 @@ pub(super) async fn save_file(name: &str, bytes: &[u8]) -> Result<(), String> {
 
 async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), String> {
     let started = js_sys::Date::now();
-    ui.viewer.save().await?;
+    // The Ligands step saves edits before the project becomes ready to submit.
     let plan = ui.plan.get_untracked();
     plan.validate(&ui.catalog.get_untracked())?;
     let mode = health["mode"].as_str().ok_or("Server unavailable")?;
     let (storage_key, k) = key_for(&plan, mode, &token)?;
-    ui.logs
-        .set(vec![(js_sys::Date::now(), "Starting build…".into())]);
+    ui.logs.set(vec![(
+        js_sys::Date::now(),
+        "Submitting build and checking credits…".into(),
+    )]);
     let done = std::rc::Rc::new(std::cell::Cell::new(false));
     let stop = done.clone();
     let key = k.clone();
@@ -106,10 +108,11 @@ async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), Str
     });
     let r = api::post::<Value>("/api/build", &json!({"plan":plan,"token":token}), Some(&k)).await;
     done.set(true);
+    let result = r?;
     if let Some(entries) = progress(&k).await {
         ui.logs.set(entries);
     }
-    if r?["expired"] == true {
+    if result["expired"] == true {
         if let Ok(Some(storage)) = window().session_storage() {
             let _ = storage.remove_item(&storage_key);
         }
@@ -354,6 +357,46 @@ fn BuildLog(ui: Ui) -> impl IntoView {
 pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
     let archive_notice = RwSignal::new(String::new());
     let token = RwSignal::new(String::new());
+    let token_status = RwSignal::new(String::new());
+    let token_revision = StoredValue::new(0_u64);
+    let done = move || ui.confirmed.get()[Page::Submit as usize];
+    let active_token = Memo::new(move |_| {
+        if ui.credits.get() || ui.stage.get() != Page::Submit || done() || ui.busy.get() {
+            String::new()
+        } else {
+            token.get()
+        }
+    });
+    Effect::new(move |_| {
+        let value = active_token.get();
+        token_revision.update_value(|n| *n += 1);
+        if value.is_empty() {
+            token_status.set(String::new());
+        } else if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+            token_status.set("Enter the complete 64-character token.".into());
+        } else {
+            let revision = token_revision.get_value();
+            token_status.set("Checking token balance…".into());
+            spawn_local(async move {
+                let result =
+                    api::post::<Value>("/api/credits/balance", &json!({"token":value}), None).await;
+                if token_revision.get_value() == revision {
+                    let message = match result {
+                        Ok(balance) => match balance["cents"].as_i64() {
+                            Some(cents) if cents < 50 => format!(
+                                "Balance: {}. Top up to start a new build.",
+                                credits::dollars(cents)
+                            ),
+                            Some(cents) => format!("Balance: {}.", credits::dollars(cents)),
+                            None => "Unlimited testing token.".into(),
+                        },
+                        Err(error) => format!("Could not check balance: {error}"),
+                    };
+                    token_status.set(message);
+                }
+            });
+        }
+    });
     let submit = move |_| {
         if !ui.ready() || !ui.confirmed.get_untracked()[Page::Solvent as usize] {
             return;
@@ -406,7 +449,6 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             r.preview(ui.viewer);
         }
     };
-    let done = move || ui.confirmed.get()[Page::Submit as usize];
     view! {
         <StageHeading ui page=Page::Submit />
         <ol id="submit-summary" aria-label="Planned build steps">
@@ -423,7 +465,9 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                     type="text"
                     autocomplete="off"
                     spellcheck="false"
-                    on:input=move |ev| token.set(event_target_value(&ev))
+                    disabled=move || ui.busy.get()
+                    aria-describedby="build-token-status"
+                    on:input=move |ev| token.set(event_target_value(&ev).trim().to_owned())
                 />
             </label>
             <button
@@ -438,6 +482,22 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             >
                 "Submit"
             </button>
+            <p
+                id="build-token-status"
+                role="status"
+                hidden=move || done() || ui.busy.get() || token_status.with(String::is_empty)
+            >
+                {move || token_status.get()}
+                {move || {
+                    if !token.with(|s| s.is_empty())
+                        && (!ui.ready() || !ui.confirmed.get()[Page::Solvent as usize])
+                    {
+                        " Complete the project steps before submitting."
+                    } else {
+                        ""
+                    }
+                }}
+            </p>
             <p hidden=done>
                 "Don’t have a payment token? "
                 <a href="/credits" on:click=move |ev| switch_mode(ui, ev, "/credits")>

@@ -86,7 +86,7 @@ fn storage() -> Result<web_sys::Storage, String> {
 fn usd_value(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
-fn dollars(cents: i64) -> String {
+pub(super) fn dollars(cents: i64) -> String {
     format!("USD {}", usd_value(cents))
 }
 
@@ -96,6 +96,7 @@ struct CreditPage {
     message: RwSignal<String>,
     pending: RwSignal<Option<Checkout>>,
     issued: RwSignal<String>,
+    confirming: RwSignal<bool>,
     dialog: Modal,
     token: RwSignal<String>,
     balance: RwSignal<Option<Option<i64>>>,
@@ -112,6 +113,7 @@ impl CreditPage {
             if let Err(error) = work.await {
                 self.message.set(error);
             }
+            self.confirming.set(false);
             self.busy.set(false);
         });
     }
@@ -199,9 +201,8 @@ impl CreditPage {
         let Some(order) = self.pending.get_untracked() else {
             return;
         };
+        self.confirming.set(true);
         self.task(async move {
-            self.message
-                .set("Waiting for PayPal to confirm your payment…".into());
             for _ in 0..24 {
                 let result: Value =
                     api::post("/api/credits/confirm", &json!({}), Some(&order.key)).await?;
@@ -267,6 +268,7 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
         message: RwSignal::new(String::new()),
         pending: RwSignal::new(None),
         issued: RwSignal::new(String::new()),
+        confirming: RwSignal::new(false),
         dialog: Modal::new(),
         token: RwSignal::new(String::new()),
         balance: RwSignal::new(None),
@@ -311,7 +313,7 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
     on_cleanup(move || events.remove());
     Effect::new(move |_| {
         notifications.track();
-        if !ui.credits.get() || page.busy.get() {
+        if page.busy.get() {
             return;
         }
         let Some(order) = page.pending.get() else {
@@ -331,12 +333,10 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
         }
     });
     Effect::new(move |_| {
-        if !page.issued.with(String::is_empty) {
-            if ui.credits.get() {
-                page.dialog.open();
-            } else {
-                page.dialog.close();
-            }
+        if page.confirming.get() || !page.issued.with(String::is_empty) {
+            page.dialog.open();
+        } else {
+            page.dialog.close();
         }
     });
     {
@@ -360,13 +360,47 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
             }
         }
     }
+    let confirm_saved = RwSignal::new(false);
+    let save_status = RwSignal::new(String::new());
+    let copy = move |_| {
+        let clipboard = window().navigator().clipboard();
+        if clipboard.is_undefined() {
+            save_status.set("Select the token and copy it manually, or save it to a file.".into());
+            return;
+        }
+        let write = clipboard.write_text(&page.issued.get_untracked());
+        spawn_local(async move {
+            let message = match write.await {
+                Ok(_) => "Token copied to clipboard.",
+                Err(_) => {
+                    "Copy failed. Select the token and copy it manually, or save it to a file."
+                }
+            };
+            save_status.set(message.into());
+        });
+    };
+    let download = move |_| {
+        let token = page.issued.get_untracked();
+        spawn_local(async move {
+            if let Err(error) =
+                checkout::save_file("molar-builder-credit-token.txt", token.as_bytes()).await
+            {
+                save_status.set(error);
+            }
+        });
+    };
     let saved = move |_| {
-        page.dialog.close();
+        if !confirm_saved.get_untracked() {
+            confirm_saved.set(true);
+            return;
+        }
+        confirm_saved.set(false);
+        save_status.set(String::new());
         page.issued.set(String::new());
         page.clear();
     };
     view! {
-        <div>
+        <div class="project-content credits-page" hidden=move || !ui.credits.get()>
             <h2 id="credits-heading" tabindex="-1">
                 "Credits"
             </h2>
@@ -483,20 +517,43 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                         }
                     })
             }}
-            <dialog
-                node_ref=page.dialog.0
-                aria-labelledby="token-heading"
-                on:cancel=move |ev: web_sys::Event| ev.prevent_default()
-            >
-                <h2 id="token-heading">"Your credit token"</h2>
+        </div>
+        <dialog
+            id="credit-token-dialog"
+            node_ref=page.dialog.0
+            aria-labelledby="token-heading"
+            on:cancel=move |ev: web_sys::Event| ev.prevent_default()
+        >
+            <h2 id="token-heading" aria-live="polite">
+                {move || {
+                    if page.issued.with(String::is_empty) {
+                        "Waiting for payment to be processed…"
+                    } else {
+                        "Your credit token"
+                    }
+                }}
+            </h2>
+            <div hidden=move || page.issued.with(String::is_empty)>
                 <p>
                     <strong>
                         "Save this token securely now. If you lose it, it cannot be restored."
                     </strong>
                 </p>
                 <label>"Token " <input readonly prop:value=move || page.issued.get() /></label>
+                <div class="actions">
+                    <button class="secondary" on:click=copy>
+                        "Copy to clipboard"
+                    </button>
+                    <button class="secondary" on:click=download>
+                        "Save to file"
+                    </button>
+                </div>
+                <p role="status">{move || save_status.get()}</p>
+                <p role="status" hidden=move || !confirm_saved.get()>
+                    "Are you sure you saved your token? Click “I saved my token” again to close."
+                </p>
                 <button on:click=saved>"I saved my token"</button>
-            </dialog>
-        </div>
+            </div>
+        </dialog>
     }
 }
