@@ -518,9 +518,48 @@ fn input_path(document: &str, reference: &str) -> Result<String, String> {
     Ok(parts.join("/"))
 }
 
-async fn load_project(ui: Ui, document: String, directory: &LocalFiles) -> Result<(), String> {
-    let doc = directory.get(&document).ok_or("Project TOML is missing.")?;
-    let project = parse(&read_text(doc).await?)?;
+use wasm_bindgen::prelude::{JsValue, wasm_bindgen};
+
+#[wasm_bindgen(module = "/src/project_directory.js")]
+extern "C" {
+    #[wasm_bindgen(js_name = supportsDirectoryPicker)]
+    fn supports_directory_picker() -> bool;
+    #[wasm_bindgen(catch, js_name = pickProjectDirectory)]
+    async fn pick_directory() -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch, js_name = listProjectDocuments)]
+    async fn list_documents(root: &JsValue) -> Result<js_sys::Array, JsValue>;
+    #[wasm_bindgen(catch, js_name = openProjectFile)]
+    async fn open_file(root: &JsValue, path: &str) -> Result<JsValue, JsValue>;
+}
+
+#[derive(Clone)]
+enum ProjectDirectory {
+    Handle(JsValue),
+    Files(LocalFiles),
+}
+impl ProjectDirectory {
+    async fn file(&self, path: &str) -> Result<Option<web_sys::File>, String> {
+        match self {
+            Self::Files(files) => Ok(files.get(path).cloned()),
+            Self::Handle(root) => Ok(open_file(root, path)
+                .await
+                .map_err(|_| format!("Could not read {path} in the selected folder."))?
+                .dyn_into::<web_sys::File>()
+                .ok()),
+        }
+    }
+}
+
+async fn load_project(
+    ui: Ui,
+    document: String,
+    directory: &ProjectDirectory,
+) -> Result<(), String> {
+    let doc = directory
+        .file(&document)
+        .await?
+        .ok_or("Project TOML is missing.")?;
+    let project = parse(&read_text(&doc).await?)?;
     let references: BTreeSet<_> = project
         .components
         .selections
@@ -541,9 +580,9 @@ async fn load_project(ui: Ui, document: String, directory: &LocalFiles) -> Resul
     let mut errors = Vec::new();
     for name in references {
         match input_path(&document, name) {
-            Ok(path) => match directory.get(&path) {
+            Ok(path) => match directory.file(&path).await? {
                 Some(file) => {
-                    files.insert(name.to_owned(), file.clone());
+                    files.insert(name.to_owned(), file);
                 }
                 None => errors.push(format!("File not found: {name}")),
             },
@@ -568,7 +607,9 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
     picker.on_load(|input| {
         let _ = input.set_attribute("webkitdirectory", "");
     });
-    let directory = StoredValue::new_local(LocalFiles::new());
+    let directory = StoredValue::new_local(ProjectDirectory::Files(LocalFiles::new()));
+    let native = RwSignal::new(supports_directory_picker());
+    let choosing = RwSignal::new(false);
     let documents = RwSignal::new(Vec::<String>::new());
     let message = RwSignal::new(String::new());
     let failed = RwSignal::new(false);
@@ -590,6 +631,17 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
             }
             Ok(())
         });
+    };
+    let selected = move |source: ProjectDirectory, tomls: Vec<String>| {
+        directory.set_value(source);
+        documents.set(tomls.clone());
+        message.set(String::new());
+        failed.set(tomls.is_empty());
+        match tomls.as_slice() {
+            [] => message.set("No project TOML was found in the selected directory.".into()),
+            [path] => load(path.clone()),
+            _ => (),
+        }
     };
     let picked = move |e: leptos::ev::Event| {
         let input = event_target::<HtmlInputElement>(&e);
@@ -616,15 +668,44 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
         if tomls.iter().any(|name| !name.contains('/')) {
             tomls.retain(|name| !name.contains('/'));
         }
-        directory.set_value(files);
-        documents.set(tomls.clone());
-        message.set(String::new());
-        failed.set(tomls.is_empty());
-        match tomls.as_slice() {
-            [] => message.set("No project TOML was found in the selected directory.".into()),
-            [path] => load(path.clone()),
-            _ => (),
+        selected(ProjectDirectory::Files(files), tomls);
+    };
+    let choose = move |_| {
+        if !native.get_untracked() {
+            if let Some(input) = picker.get_untracked() {
+                input.click();
+            }
+            return;
         }
+        choosing.set(true);
+        spawn_local(async move {
+            match pick_directory().await {
+                Ok(root) => match list_documents(&root).await {
+                    Ok(paths) => selected(
+                        ProjectDirectory::Handle(root),
+                        paths.iter().filter_map(|v| v.as_string()).collect(),
+                    ),
+                    Err(_) => {
+                        failed.set(true);
+                        message.set("Could not read the selected folder.".into());
+                    }
+                },
+                Err(error) => {
+                    let kind = js_sys::Reflect::get(&error, &"name".into())
+                        .ok()
+                        .and_then(|v| v.as_string());
+                    if kind.as_deref() == Some("SecurityError") {
+                        native.set(false);
+                        failed.set(true);
+                        message.set("Use Load again to open the browser’s folder picker.".into());
+                    } else if kind.as_deref() != Some("AbortError") {
+                        failed.set(true);
+                        message.set("Could not open the selected folder.".into());
+                    }
+                }
+            }
+            choosing.set(false);
+        });
     };
     let save = move |_| {
         ui.task(async move {
@@ -641,7 +722,7 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
             Ok(())
         })
     };
-    let busy = move || ui.busy.get();
+    let busy = move || ui.busy.get() || choosing.get();
     view! {
         <span class="project-file-tools">
             <button
@@ -650,11 +731,8 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
                 title="Load project"
                 aria-label="Load project"
                 disabled=busy
-                on:click=move |_| {
-                    if let Some(el) = picker.get_untracked() {
-                        el.click();
-                    }
-                }
+                aria-describedby=move || (!native.get()).then_some("folder-upload-note")
+                on:click=choose
             >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8H3z" />
@@ -680,6 +758,9 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
                 hidden
                 on:change=picked
             />
+        </span>
+        <span class="project-file-status" id="folder-upload-note" hidden=move || native.get()>
+            "Your browser asks about the whole folder. The builder uploads only the molecular inputs listed in the project TOML."
         </span>
         <label class="project-document" hidden=move || documents.with(|v| v.len() < 2)>
             "Project file"

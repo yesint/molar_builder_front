@@ -65,7 +65,9 @@ async function main() {
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', e => errors.push(e.message));
+        await page.addInitScript(() => { window.showDirectoryPicker = undefined; });
         await page.goto(origin);
+        await page.locator('#folder-upload-note:visible').waitFor();
         await page.getByRole('button',{name:'Load structure...'}).waitFor();
         assert.deepEqual(await page.locator('.project-heading button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Load project', 'Save project']);
         const load = page.locator('#load-project-file');
@@ -120,6 +122,39 @@ async function main() {
         const absolute = file('absolute.toml', project.buffer.toString().replace('file="batch.sdf"', 'file="/other/batch.sdf"'));
         await folderPage.locator('#load-project-file').setInputFiles(await folder('absolute', absolute, batch));
         await folderPage.getByText(/cannot resolve the absolute path/).waitFor();
+        const native = await context.newPage();
+        await native.addInitScript(() => {
+            window.showDirectoryPicker = async ({mode}) => {
+                if (mode !== 'read') throw Error('Expected read-only access');
+                return navigator.storage.getDirectory();
+            };
+        });
+        await native.goto(origin);
+        await native.getByRole('button', {name:'Load project'}).waitFor();
+        assert.equal(await native.locator('#folder-upload-note').isVisible(), false);
+        await native.evaluate(async ([recipe, molecule]) => {
+            const root = await navigator.storage.getDirectory();
+            for (const [name, data] of [['ligands.toml', recipe], ['batch.sdf', molecule], ['unrelated.sdf', 'unused']]) {
+                const handle = await root.getFileHandle(name, {create:true});
+                const stream = await handle.createWritable();
+                await stream.write(data);
+                await stream.close();
+            }
+            window.openedFiles = [];
+            const getFile = FileSystemFileHandle.prototype.getFile;
+            FileSystemFileHandle.prototype.getFile = function() {
+                window.openedFiles.push(this.name);
+                return getFile.call(this);
+            };
+        }, [project.buffer.toString(), batch.buffer.toString()]);
+        const uploads = [];
+        native.on('request', req => {
+            if (req.url().includes('/api/upload/')) uploads.push(req.headers()['x-filename']);
+        });
+        await native.getByRole('button', {name:'Load project'}).click();
+        await native.getByText('Loaded ligands.toml.').waitFor();
+        assert.deepEqual(await native.evaluate(() => window.openedFiles), ['ligands.toml','batch.sdf']);
+        assert.deepEqual(uploads, ['batch.sdf']);
         assert.deepEqual(errors,[]);
         console.log('Passed project save/load, TOML-relative directory lookup and restored settings.');
     } finally { await browser.close(); await fs.rm(fixture, {recursive:true, force:true}); }
