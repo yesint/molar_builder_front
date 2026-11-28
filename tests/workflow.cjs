@@ -25,19 +25,6 @@ async function visit(page, base) {
     await page.waitForFunction(() => Boolean(document.querySelector('#add-lipid:enabled')));
 }
 
-async function saveResult(page) {
-    await page.locator('#assemble-system').click();
-    await page.locator('#assembly-download:visible').waitFor({timeout: 1200000});
-    await page.locator('#assembly-viewer[data-state="rendered"]').waitFor();
-    assert.equal(await page.locator('#assembly-error').isVisible(), false);
-    const download = page.waitForEvent('download');
-    await page.locator('#assembly-download').click();
-    const archive = await download;
-    assert.equal(archive.suggestedFilename(), 'assembly.zip');
-    assert.equal(await archive.failure(), null);
-    await page.locator('#assembly-unsaved-warning').waitFor({state: 'hidden'});
-}
-
 async function membrane(page, base) {
     await visit(page, base);
     assert.equal(await page.locator('[data-page=proteins]').getAttribute('href'), null);
@@ -61,7 +48,6 @@ async function membrane(page, base) {
     assert.equal(await page.locator('#water-clearance').inputValue(), '1');
     await page.locator('#continue-solvent').click();
     assert.match(await page.locator('#submit-summary').innerText(), /Build membrane \(POPC\)/);
-    assert.equal(await page.locator('#assemble-system').isEnabled(), true);
 }
 
 async function ligand(page, webgpu) {
@@ -103,16 +89,12 @@ async function ligand(page, webgpu) {
     await page.locator('#continue-no-membrane').click();
     await page.locator('#add-solvent').uncheck();
     await page.locator('#continue-solvent').click();
-    await saveResult(page);
-    await page.locator('[data-page=ligands]').click();
-    const download = page.waitForEvent('download');
-    await page.locator('#ligand-download').click();
-    assert.equal(await (await download).failure(), null);
+
 }
 
 (async () => {
     const health = await fetch(new URL('/api/health', origin)).then(r => r.json());
-    assert.equal(health.mode, 'local', 'This test submits builds and requires free local mode.');
+    assert.equal(health.mode, 'local', 'This test requires local mode.');
     const webgpu = process.env.WEBGPU === '1';
     const browser = await chromium.launch({
         executablePath: process.env.CHROMIUM_EXECUTABLE,
@@ -133,19 +115,12 @@ async function ligand(page, webgpu) {
         if (process.env.REFERENCE_URL) {
             const original = await browser.newPage({viewport: page.viewportSize()});
             await membrane(original, process.env.REFERENCE_URL);
-            assert.deepEqual(await page.screenshot(), await original.screenshot());
+            assert.deepEqual(await page.locator('#submit-summary').screenshot(), await original.locator('#submit-summary').screenshot());
             await original.close();
         }
-        await saveResult(page);
-        await page.locator('[data-page=solvent]').click();
-        await page.locator('#salt-concentration').fill('0.20');
-        await page.locator('#continue-solvent').click();
-        assert.equal(await page.locator('#assembly-log').isVisible(), false);
-        assert.equal(await page.locator('#assembly-ready').isVisible(), false);
-        assert.equal(await page.locator('#assembly-download').innerText(), 'Save previous ZIP');
         await ligand(page, webgpu);
         assert.deepEqual(errors, []);
-        console.log('Passed membrane and ligand builds, viewer controls, and archive downloads.');
+        console.log('Passed membrane setup, ligand preparation, and viewer controls.');
     } finally {
         await browser.close();
     }

@@ -34,28 +34,35 @@ impl Download {
     }
 }
 
-fn key_for(plan: &Plan, mode: &str) -> Result<String, String> {
+fn key_for(plan: &Plan, mode: &str, token: &str) -> Result<(String, String), String> {
     use sha2::{Digest, Sha256};
     let s = window()
         .session_storage()
         .map_err(|_| "Session storage unavailable")?
         .ok_or("Session storage unavailable")?;
-    let hash = Sha256::digest(serde_json::to_vec(plan).map_err(|e| e.to_string())?);
-    let name = format!("molar-rust-{mode}-{hash:x}");
-    if let Some(key) = s.get_item(&name).map_err(|_| "Cannot read checkout")? {
-        return Ok(key);
+    let hash = Sha256::digest(serde_json::to_vec(&(plan, token)).map_err(|e| e.to_string())?);
+    let name = format!("molar-credits-job-{mode}-{hash:x}");
+    if let Some(key) = s
+        .get_item(&name)
+        .map_err(|_| "Cannot read the submission key")?
+    {
+        return Ok((name, key));
     }
+    let key = random_key()?;
+    s.set_item(&name, &key)
+        .map_err(|_| "Cannot save the submission key")?;
+    Ok((name, key))
+}
+pub(super) fn random_key() -> Result<String, String> {
     let mut bytes = [0; 32];
     window()
         .crypto()
         .map_err(|_| "Browser crypto unavailable")?
         .get_random_values_with_u8_array(&mut bytes)
         .map_err(|_| "Cannot create job key")?;
-    let key = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    s.set_item(&name, &key)
-        .map_err(|_| "Cannot save checkout")?;
-    Ok(key)
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
+
 pub(super) async fn save_file(name: &str, bytes: &[u8]) -> Result<(), String> {
     let array = js_sys::Uint8Array::from(bytes);
     let chunks = js_sys::Array::new();
@@ -75,76 +82,13 @@ pub(super) async fn save_file(name: &str, bytes: &[u8]) -> Result<(), String> {
     web_sys::Url::revoke_object_url(&url).map_err(|_| "Cannot release download URL".to_string())
 }
 
-async fn run_submission(
-    ui: Ui,
-    health: &Value,
-    popup: Option<&web_sys::Window>,
-) -> Result<(), String> {
+async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), String> {
     let started = js_sys::Date::now();
     ui.viewer.save().await?;
     let plan = ui.plan.get_untracked();
     plan.validate(&ui.catalog.get_untracked())?;
     let mode = health["mode"].as_str().ok_or("Server unavailable")?;
-    let k = key_for(&plan, mode)?;
-    let order: Value = api::post("/api/checkout", &plan, Some(&k)).await?;
-    if let Some(p) = popup {
-        if order["amount"] != health["amount"] {
-            return Err("Checkout price changed. Reload the builder to review the price.".into());
-        }
-        let url = order["url"].as_str().ok_or("No approval URL")?;
-        let target = web_sys::Url::new(url).map_err(|_| "Invalid PayPal URL")?;
-        if target.origin()
-            != if mode == "sandbox" {
-                "https://www.sandbox.paypal.com"
-            } else {
-                "https://www.paypal.com"
-            }
-        {
-            return Err("Unexpected PayPal approval URL".into());
-        }
-        let order_id = order["order_id"]
-            .as_str()
-            .ok_or("Missing PayPal order ID")?;
-        let cancellation_key = format!("molar-cancelled-{order_id}");
-        if let Ok(Some(storage)) = window().local_storage() {
-            let _ = storage.remove_item(&cancellation_key);
-        }
-        if let Ok(Some(storage)) = p.session_storage() {
-            let _ = storage.set_item("molar-popup-order", order_id);
-        }
-        p.location()
-            .replace(url)
-            .map_err(|_| "Cannot open checkout")?;
-        ui.logs.set(vec![(
-            js_sys::Date::now(),
-            "Waiting for PayPal approval and signed confirmation.".into(),
-        )]);
-        let start = js_sys::Date::now();
-        loop {
-            let v: Value = api::post("/api/payment-status", &json!({}), Some(&k)).await?;
-            if v["paid"] == true {
-                break;
-            }
-            // The return tab records the outcome under this order, including when
-            // PayPal isolates its popup from the original window.
-            let cancelled = window()
-                .local_storage()
-                .ok()
-                .flatten()
-                .and_then(|storage| storage.get_item(&cancellation_key).ok().flatten())
-                .is_some();
-            if cancelled {
-                return Err("You cancelled checkout. Submit again to resume.".into());
-            }
-            if p.closed().unwrap_or(false) || js_sys::Date::now() - start > 1_200_000. {
-                return Err(
-                    "Checkout closed or expired. Submit the same settings to resume.".into(),
-                );
-            }
-            gloo_timers::future::TimeoutFuture::new(2500).await;
-        }
-        let _ = p.close();
-    }
+    let (storage_key, k) = key_for(&plan, mode, &token)?;
     ui.logs
         .set(vec![(js_sys::Date::now(), "Starting build…".into())]);
     let done = std::rc::Rc::new(std::cell::Cell::new(false));
@@ -160,12 +104,20 @@ async fn run_submission(
             gloo_timers::future::TimeoutFuture::new(1200).await;
         }
     });
-    let r = api::post::<Value>("/api/build", &json!({}), Some(&k)).await;
+    let r = api::post::<Value>("/api/build", &json!({"plan":plan,"token":token}), Some(&k)).await;
     done.set(true);
     if let Some(entries) = progress(&k).await {
         ui.logs.set(entries);
     }
-    r?;
+    if r?["expired"] == true {
+        if let Ok(Some(storage)) = window().session_storage() {
+            let _ = storage.remove_item(&storage_key);
+        }
+        return Err(
+            "The previous result has expired. Submit again to start a new build for USD 0.50."
+                .into(),
+        );
+    }
     ui.logs
         .update(|v| v.push((js_sys::Date::now(), "Load final system".into())));
     let (archive, coordinates) = futures_util::try_join!(
@@ -193,10 +145,8 @@ async fn run_submission(
     } else {
         None
     };
-    use sha2::{Digest, Sha256};
-    let hash = Sha256::digest(serde_json::to_vec(&plan).map_err(|e| e.to_string())?);
     let result = Download {
-        storage_key: format!("molar-rust-{mode}-{hash:x}"),
+        storage_key,
         key: k.clone(),
         elapsed: js_sys::Date::now() - started,
         geometry: metadata,
@@ -259,43 +209,6 @@ fn assembly_layers(ui: Ui, metadata: &Value) -> Vec<crate::viewer::Layer> {
         "element",
     ));
     out
-}
-pub(super) fn checkout_return() -> Option<&'static str> {
-    let returned = window().location().search().unwrap_or_default();
-    let parameter = |name: &str| {
-        returned
-            .trim_start_matches('?')
-            .split('&')
-            .filter_map(|s| s.split_once('='))
-            .find(|(key, _)| *key == name)
-            .map(|(_, v)| v.to_owned())
-    };
-    let outcome = parameter("checkout");
-    if outcome.as_deref() == Some("cancel") {
-        let stored = window()
-            .session_storage()
-            .ok()
-            .flatten()
-            .and_then(|s| s.get_item("molar-popup-order").ok().flatten());
-        if let Some(order) = parameter("token").or(stored)
-            && (8..=32).contains(&order.len())
-            && order
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-            && let Ok(Some(storage)) = window().local_storage()
-        {
-            let _ = storage.set_item(&format!("molar-cancelled-{order}"), "true");
-        }
-    }
-    match outcome.as_deref() {
-        Some("cancel") => Some(
-            "You cancelled checkout. You can resume it in the builder tab where you submitted the job.",
-        ),
-        Some("return") => Some(
-            "You returned from PayPal. The builder tab where you submitted the job shows its progress.",
-        ),
-        _ => None,
-    }
 }
 fn summary(ui: Ui) -> impl IntoView {
     move || {
@@ -440,44 +353,19 @@ fn BuildLog(ui: Ui) -> impl IntoView {
 #[component]
 pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
     let archive_notice = RwSignal::new(String::new());
-    let popup = StoredValue::new_local(None::<web_sys::Window>);
-    let waiting = RwSignal::new(false);
+    let token = RwSignal::new(String::new());
     let submit = move |_| {
-        let h = ui.health.get_untracked();
         if !ui.ready() || !ui.confirmed.get_untracked()[Page::Solvent as usize] {
             return;
         }
-        let window = if h["mode"] == "local" {
-            None
-        } else {
-            match window().open_with_url_and_target("about:blank", "_blank") {
-                Ok(Some(w)) => Some(w),
-                _ => {
-                    ui.error(Page::Submit)
-                        .set("Allow the PayPal checkout window and submit again.".into());
-                    return;
-                }
-            }
-        };
-        archive_notice.set(String::new());
-        popup.set_value(window.clone());
-        waiting.set(window.is_some());
-        ui.logs.set(vec![]);
-        ui.task(async move {
-            let result = run_submission(ui, &h, window.as_ref()).await;
-            if let Some(w) = window {
-                let _ = w.close();
-            }
-            popup.set_value(None);
-            waiting.set(false);
-            result
-        });
-    };
-    let cancel = move |_| {
-        if let Some(w) = popup.get_value() {
-            let _ = w.close();
+        let h = ui.health.get_untracked();
+        let payment_token = token.get_untracked().trim().to_owned();
+        if payment_token.is_empty() {
+            return;
         }
-        waiting.set(false);
+        archive_notice.set(String::new());
+        ui.logs.set(vec![]);
+        ui.task(async move { run_submission(ui, &h, payment_token).await });
     };
     let unsaved = RwSignal::new(false);
     Effect::new(move |_| {
@@ -528,39 +416,33 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             <BetaTerms ui />
         </div>
         <div class="actions">
+            <label hidden=done>
+                "Token "
+                <input
+                    id="build-token"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    on:input=move |ev| token.set(event_target_value(&ev))
+                />
+            </label>
             <button
                 id="assemble-system"
                 type="button"
                 disabled=move || {
                     !ui.ready() || !ui.confirmed.get()[Page::Solvent as usize] || ui.busy.get()
+                        || token.with(|t| t.trim().is_empty())
                 }
                 hidden=done
                 on:click=submit
             >
-                {move || {
-                    if ui.paid() {
-                        format!("Submit and pay {} with PayPal", ui.price())
-                    } else {
-                        "Submit".into()
-                    }
-                }}
+                "Submit"
             </button>
-            <button
-                id="cancel-checkout"
-                class="secondary"
-                type="button"
-                hidden=move || {
-                    !(waiting.get()
-                        && ui
-                            .logs
-                            .with(|v| {
-                                v.last().is_some_and(|r| r.1.starts_with("Waiting for PayPal"))
-                            }))
-                }
-                on:click=cancel
-            >
-                "Cancel checkout"
-            </button>
+            <p hidden=done>
+                "Don’t have a payment token? " <a href="/credits" target="_blank" rel="noopener">
+                    "Buy one"
+                </a>
+            </p>
             <p
                 id="assembly-unsaved-warning"
                 class="notice"

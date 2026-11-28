@@ -31,3 +31,6 @@ footer { margin-top: 28px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 #assembly-unsaved-warning { flex-basis: 100%; box-sizing: border-box; margin: 0; }
 @media (max-width: 480px) { main { padding: 24px 16px; } section { padding: 20px 16px; } .counts { gap: 16px 26px; } }
+.credits-page input, .credits-page select, #build-token { padding: .45rem .6rem; font: inherit; max-width: 100%; }
+.credits-page dialog { max-width: min(34rem, 90vw); border: 1px solid #869e93; border-radius: 5px; padding: 1.5rem; }
+.credits-page dialog input { display: block; width: 100%; font-family: monospace; }

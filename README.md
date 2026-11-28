@@ -18,7 +18,7 @@ The build writes the HTML, style sheet, WebAssembly module, generated browser lo
 trunk serve --port 8080
 ```
 
-The deployed frontend uses the payment mode and price reported by the backend. Local builds run without payment. The sandbox and production services use their respective PayPal checkouts.
+The Submit page accepts a credit token and opens the Credits page in a separate tab. The Credits page supports balance checks, PayPal purchases and top-ups. Each USD 0.50 credit pays for one build, and a token can hold up to USD 10.00. The local service accepts manually issued testing tokens.
 
 ## Source and checks
 
@@ -48,7 +48,7 @@ To request the same checks on GitHub, push the Leptos commit with a fresh tag wh
 
 The molecular viewer is distributed under the Artistic License 2.0. [MolAR viewer](https://github.com/yesint/molar_vis)
 
-The browser regression test submits a solvated POPC membrane and a dry methane molecule to a local Rust server. It checks leaflet counts, stage confirmation, ligand editing, final rendering, and ZIP downloads. With Playwright and Chromium installed, run `node tests/workflow.cjs`. Set `BUILDER_URL` to use a local server on another port. Set `REFERENCE_URL` to the running HTML/JS version to compare the membrane submission screen in both applications.
+Run `node tests/workflow.cjs` with Playwright and Chromium to check membrane setup, ligand preparation, and viewer controls on a local Rust server.
 
 Set `WEBGPU=1` to run the browser checks with WebGPU. The test reads the rendered frame before and after a ligand visibility change, checks that selecting the ligands restores the image, and records GPU validation errors.
 

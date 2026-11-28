@@ -129,7 +129,7 @@ pub(super) fn BetaTerms(ui: Ui) -> impl IntoView {
         <p>
             "MolAR builder is in public beta. To discourage automated submissions and cover server costs, each submitted system costs "
             <strong data-build-price="">{move || ui.price()}</strong>
-            ". This fee is your contribution as a volunteer beta tester. No particular result is guaranteed. No payment credentials are collected or stored by MolAR builder."
+            ". This fee is your contribution as a volunteer beta tester. No particular result is guaranteed. PayPal handles credit purchases."
         </p>
         <p>
             "By clicking “Submit”, you agree to use the builder and its output at your own risk. Both are provided without warranty of any kind, to the extent permitted by law."
@@ -219,7 +219,6 @@ fn Stage(ui: Ui, page: Page, children: Children) -> impl IntoView {
 #[component]
 pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl IntoView {
     let about = Modal::new();
-    let returned = checkout::checkout_return();
     view! {
         <div id="viewer-standby" node_ref=standby inert aria-hidden="true"></div>
         <main class="membrane-app">
@@ -237,9 +236,6 @@ pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl Int
                     "?"
                 </button>
             </header>
-            <p id="checkout-return" class="notice" role="status" hidden=returned.is_none()>
-                {returned}
-            </p>
             <div class="project-layout">
                 <Navigation ui />
                 <div class="project-content">

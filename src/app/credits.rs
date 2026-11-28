@@ -1,0 +1,376 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+
+const PENDING: &str = "molar-credit-purchase";
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Checkout {
+    key: String,
+    url: String,
+    purchase: String,
+}
+
+fn storage() -> Result<web_sys::Storage, String> {
+    window()
+        .session_storage()
+        .ok()
+        .flatten()
+        .ok_or("Session storage is unavailable.".into())
+}
+fn usd_value(cents: i64) -> String {
+    format!("{}.{:02}", cents / 100, cents % 100)
+}
+fn dollars(cents: i64) -> String {
+    format!("USD {}", usd_value(cents))
+}
+
+#[derive(Clone, Copy)]
+struct CreditPage {
+    busy: RwSignal<bool>,
+    message: RwSignal<String>,
+    pending: RwSignal<Option<Checkout>>,
+    issued: RwSignal<String>,
+    dialog: Modal,
+    token: RwSignal<String>,
+    balance: RwSignal<Option<Option<i64>>>,
+    purchases: RwSignal<bool>,
+}
+
+impl CreditPage {
+    fn task(self, work: impl Future<Output = Result<(), String>> + 'static) {
+        if self.busy.get_untracked() {
+            return;
+        }
+        self.busy.set(true);
+        self.message.set(String::new());
+        spawn_local(async move {
+            if let Err(error) = work.await {
+                self.message.set(error);
+            }
+            self.busy.set(false);
+        });
+    }
+    fn clear(self) {
+        if let Ok(s) = storage() {
+            let _ = s.remove_item(PENDING);
+        }
+        self.pending.set(None);
+    }
+    fn buy(self, credits: i64, token: Option<String>) {
+        self.task(async move {
+            let store = storage()?;
+            let key = checkout::random_key()?;
+            let response: Value = api::post(
+                "/api/credits/buy",
+                &json!({"credits":credits,"token":token}),
+                Some(&key),
+            )
+            .await?;
+            if response["amount"] != json!({"currency_code":"USD","value":usd_value(credits * 50)})
+            {
+                return Err("The PayPal amount differs from the selected purchase.".into());
+            }
+            let url = response["url"]
+                .as_str()
+                .ok_or("Missing PayPal approval link.")?;
+            let target = web_sys::Url::new(url).map_err(|_| "Invalid PayPal approval link.")?;
+            if !matches!(
+                target.origin().as_str(),
+                "https://www.paypal.com" | "https://www.sandbox.paypal.com"
+            ) {
+                return Err("Unexpected PayPal approval link.".into());
+            }
+            let purchase = response["purchase"]
+                .as_str()
+                .ok_or("Missing PayPal order.")?
+                .to_string();
+            let order = Checkout {
+                key,
+                url: url.into(),
+                purchase,
+            };
+            store
+                .set_item(
+                    PENDING,
+                    &serde_json::to_string(&order).map_err(|e| e.to_string())?,
+                )
+                .map_err(|_| "Cannot save the pending purchase in this tab.")?;
+            self.pending.set(Some(order));
+            window()
+                .location()
+                .assign(url)
+                .map_err(|_| "Cannot open PayPal.".into())
+        });
+    }
+    fn cancel(self) {
+        let Some(order) = self.pending.get_untracked() else {
+            return;
+        };
+        self.task(async move {
+            let result: Value =
+                api::post("/api/credits/cancel", &json!({}), Some(&order.key)).await?;
+            if result["cancelled"] == true {
+                self.clear();
+                self.message
+                    .set("You cancelled the PayPal purchase.".into());
+            } else {
+                self.message
+                    .set("This payment is being processed. Check payment to finish.".into());
+            }
+            Ok(())
+        });
+    }
+    fn confirm(self) {
+        let Some(order) = self.pending.get_untracked() else {
+            return;
+        };
+        self.task(async move {
+            self.message
+                .set("Waiting for PayPal to confirm your payment…".into());
+            for _ in 0..24 {
+                let result: Value =
+                    api::post("/api/credits/confirm", &json!({}), Some(&order.key)).await?;
+                if result["cancelled"] == true {
+                    self.clear();
+                    return Err("This purchase was cancelled. You can start a new purchase.".into());
+                }
+                if result["paid"] == true {
+                    let cents = result["cents"]
+                        .as_i64()
+                        .ok_or("Missing purchase balance.")?;
+                    self.message.set(format!(
+                        "Payment received. Current balance: {}",
+                        dollars(cents)
+                    ));
+                    if let Some(token) = result["token"].as_str() {
+                        self.issued.set(token.into());
+                        self.dialog.open();
+                    } else {
+                        self.clear();
+                    }
+                    return Ok(());
+                }
+                gloo_timers::future::TimeoutFuture::new(2500).await;
+            }
+            Err("Confirmation is still pending. Check payment again in this tab.".into())
+        });
+    }
+}
+
+#[component]
+fn CreditAmount(value: RwSignal<i64>, maximum: Signal<i64>) -> impl IntoView {
+    view! {
+        <label>
+            "Purchase amount "
+            <select on:change=move |ev| {
+                value.set(event_target_value(&ev).parse().unwrap_or(1))
+            }>
+                {move || {
+                    (1..=maximum.get())
+                        .map(|n| {
+                            view! {
+                                <option value=n selected=move || value.get() == n>
+                                    {format!(
+                                        "{} ({} {})",
+                                        dollars(n * 50),
+                                        n,
+                                        if n == 1 { "build" } else { "builds" },
+                                    )}
+                                </option>
+                            }
+                        })
+                        .collect_view()
+                }}
+            </select>
+        </label>
+    }
+}
+
+#[component]
+pub fn Credits() -> impl IntoView {
+    let page = CreditPage {
+        busy: RwSignal::new(false),
+        message: RwSignal::new(String::new()),
+        pending: RwSignal::new(None),
+        issued: RwSignal::new(String::new()),
+        dialog: Modal::new(),
+        token: RwSignal::new(String::new()),
+        balance: RwSignal::new(None),
+        purchases: RwSignal::new(false),
+    };
+    let new_amount = RwSignal::new(1);
+    let top_up = RwSignal::new(1);
+    let room = Signal::derive(move || {
+        page.balance
+            .get()
+            .flatten()
+            .map_or(0, |cents| (1000 - cents) / 50)
+    });
+    let unavailable = move || page.busy.get() || page.pending.with(Option::is_some);
+    let check = move |_| {
+        let token = page.token.get_untracked();
+        page.balance.set(None);
+        top_up.set(1);
+        page.task(async move {
+            #[derive(Deserialize)]
+            struct Balance {
+                cents: Option<i64>,
+            }
+            let result: Balance =
+                api::post("/api/credits/balance", &json!({"token":token.trim()}), None).await?;
+            page.balance.set(Some(result.cents));
+            Ok(())
+        });
+    };
+    spawn_local(async move {
+        match api::get::<Value>("/api/health").await {
+            Ok(health) => {
+                let enabled = matches!(health["mode"].as_str(), Some("sandbox" | "production"));
+                page.purchases.set(enabled);
+                if !enabled {
+                    page.message.set(
+                        "This local server accepts testing tokens. PayPal purchases are disabled."
+                            .into(),
+                    );
+                }
+            }
+            Err(e) => page.message.set(e),
+        }
+        let pending = storage()
+            .ok()
+            .and_then(|s| s.get_item(PENDING).ok().flatten())
+            .and_then(|s| serde_json::from_str::<Checkout>(&s).ok());
+        if let Some(order) = pending {
+            let url = web_sys::Url::new(&window().location().href().unwrap_or_default()).ok();
+            let param = |name| url.as_ref().and_then(|url| url.search_params().get(name));
+            let outcome = param("checkout");
+            let matches = param("purchase").as_deref() == Some(order.purchase.as_str());
+            page.pending.set(Some(order));
+            if matches && outcome.as_deref() == Some("cancel") {
+                page.cancel();
+            } else if matches && outcome.as_deref() == Some("return") {
+                page.confirm();
+            } else {
+                page.message
+                    .set("You have a pending purchase in this tab.".into());
+            }
+        }
+    });
+    let saved = move |_| {
+        page.dialog.close();
+        page.issued.set(String::new());
+        page.clear();
+    };
+    view! {
+        <main class="credits-page">
+            <h1>"Credits"</h1>
+            <p>
+                "Each build costs USD 0.50. Buy credits with PayPal, then enter your token when you submit a job. You can top up the same token."
+            </p>
+            <p class="notice">
+                <strong>
+                    "Save your token securely immediately after purchase. If you lose it, it cannot be restored."
+                </strong>
+            </p>
+            <p>
+                "Your token contains no personal information and is not linked to your IP address. During the beta, each token can hold up to USD 10.00."
+            </p>
+            <section>
+                <h2>"Buy new token"</h2>
+                <CreditAmount value=new_amount maximum=Signal::derive(|| 20) />
+                <button
+                    disabled=move || unavailable() || !page.purchases.get()
+                    on:click=move |_| page.buy(new_amount.get_untracked(), None)
+                >
+                    "Buy with PayPal"
+                </button>
+            </section>
+            <section>
+                <h2>"Check balance of existing token"</h2>
+                <label>
+                    "Token "
+                    <input
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        disabled=move || page.busy.get()
+                        on:input=move |ev| {
+                            page.token.set(event_target_value(&ev));
+                            page.balance.set(None);
+                        }
+                    />
+                </label>
+                <button
+                    disabled=move || unavailable() || page.token.with(|s| s.trim().is_empty())
+                    on:click=check
+                >
+                    "Check"
+                </button>
+                {move || {
+                    page.balance
+                        .get()
+                        .map(|cents| {
+                            view! {
+                                <p role="status">
+                                    {format!(
+                                        "Current balance: {}",
+                                        cents.map_or_else(|| "Unlimited".into(), dollars),
+                                    )}
+                                </p>
+                            }
+                        })
+                }}
+                <div hidden=move || room.get() == 0 || !page.purchases.get()>
+                    <CreditAmount value=top_up maximum=room />
+                    <button
+                        disabled=unavailable
+                        on:click=move |_| {
+                            page.buy(top_up.get_untracked(), Some(page.token.get_untracked()))
+                        }
+                    >
+                        "Top up"
+                    </button>
+                </div>
+            </section>
+            <p role="status">{move || page.message.get()}</p>
+            {move || {
+                page.pending
+                    .get()
+                    .map(|order| {
+                        view! {
+                            <div class="actions">
+                                <a href=order.url>"Continue with PayPal"</a>
+                                <button
+                                    disabled=move || page.busy.get()
+                                    on:click=move |_| page.confirm()
+                                >
+                                    "Check payment"
+                                </button>
+                                <button
+                                    class="secondary"
+                                    disabled=move || page.busy.get()
+                                    on:click=move |_| page.cancel()
+                                >
+                                    "Cancel purchase"
+                                </button>
+                            </div>
+                        }
+                    })
+            }}
+            <dialog
+                node_ref=page.dialog.0
+                aria-labelledby="token-heading"
+                on:cancel=move |ev: web_sys::Event| ev.prevent_default()
+            >
+                <h2 id="token-heading">"Your credit token"</h2>
+                <p>
+                    <strong>
+                        "Save this token securely now. If you lose it, it cannot be restored."
+                    </strong>
+                </p>
+                <label>"Token " <input readonly prop:value=move || page.issued.get() /></label>
+                <button on:click=saved>"I saved my token"</button>
+            </dialog>
+        </main>
+    }
+}

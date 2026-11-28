@@ -1,4 +1,6 @@
 mod checkout;
+mod credits;
+pub use credits::Credits;
 mod dom;
 use dom::*;
 mod components;
@@ -45,10 +47,6 @@ struct Ui {
     logs: RwSignal<Vec<(f64, String)>>,
 }
 impl Ui {
-    fn paid(self) -> bool {
-        self.health
-            .with(|h| matches!(h["mode"].as_str(), Some("sandbox" | "production")))
-    }
     fn price(self) -> String {
         self.health
             .with(|h| format!("USD {}", h["amount"]["value"].as_str().unwrap_or("0.50")))
