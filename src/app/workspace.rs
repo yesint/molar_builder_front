@@ -318,6 +318,7 @@ pub(super) fn Workspace(ui: Ui, standby: NodeRef<leptos::html::Div>) -> impl Int
                 >
                     "?"
                 </button>
+                <p class="small">"Beta version, work in progress. It can eat your hamster! 🙂"</p>
             </header>
             <div class="project-layout">
                 <Navigation ui />
