@@ -176,6 +176,15 @@ async function disulfides(page) {
     await page.locator('#ptm-type').selectOption('palmitoylation');
     await page.locator('#ptm-add').click();
     assert.equal(await bond.isDisabled(), true);
+    await page.locator('[data-page=load]').click();
+    await page.locator('#ligand-files').setInputFiles({
+        name:'methane.sdf', mimeType:'chemical/x-mdl-sdfile', buffer:Buffer.from(methane),
+    });
+    await page.locator('#load-ligands').getByLabel('mol 1', {exact:true}).waitFor();
+    await page.locator('#partition-system').click();
+    await page.locator('#page-proteins:visible').waitFor();
+    assert.equal(await bond.isDisabled(), true);
+    assert.equal(await bond.isChecked(), false);
     await page.locator('#protein-ptms button').click();
     assert.equal(await bond.isEnabled(), true);
 }

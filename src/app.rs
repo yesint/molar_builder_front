@@ -103,19 +103,34 @@ impl Ui {
         self.logs.set(Vec::new());
         self.error(Page::Submit).set(String::new());
     }
-    fn invalidate_components(self) {
+    fn invalidate_components(self, protein_changed: bool) {
         self.invalidate_build();
-        self.part.set(None);
+        if protein_changed {
+            self.part.set(None);
+        } else {
+            self.part.update(|part| {
+                if let Some(p) = part.as_mut().filter(|p| p.protein.is_some()) {
+                    p.ligands.clear();
+                    p.ligand_details.clear();
+                } else {
+                    *part = None;
+                }
+            });
+        }
         self.confirmed.update(|flags| {
-            for i in [Page::Components, Page::Protein, Page::Ligands] {
-                flags[i as usize] = false;
+            flags[Page::Components as usize] = false;
+            flags[Page::Ligands as usize] = false;
+            if protein_changed {
+                flags[Page::Protein as usize] = false;
             }
         });
         self.ligand.set(0);
         self.plan.update(|p| {
             p.partition = None;
             p.edits.clear();
-            p.protein = Plan::default().protein;
+            if protein_changed {
+                p.protein = Plan::default().protein;
+            }
         });
     }
     fn components_ready(self) -> bool {
@@ -163,18 +178,23 @@ impl Ui {
         let has_selection = choices
             .iter()
             .any(|s| !s.protein_selection.is_empty() || !s.ligand_selection.is_empty());
-        if has_selection && self.part.get_untracked().is_none() {
+        if has_selection && self.plan.with_untracked(|p| p.partition.is_none()) {
+            let initialize_protein = !self
+                .part
+                .with_untracked(|p| p.as_ref().is_some_and(|p| p.protein.is_some()));
             let mut p: Partition = api::post("/api/partition", &choices, None).await?;
             if let Some(protein) = &mut p.protein {
                 protein.mark_duplicate_numbers();
             }
             self.plan.update(|v| {
                 v.partition = Some(p.id.clone());
-                v.protein.ss_bonds = p
-                    .protein
-                    .iter()
-                    .flat_map(|p| p.ss_bonds.iter().map(|b| b.residues))
-                    .collect();
+                if initialize_protein {
+                    v.protein.ss_bonds = p
+                        .protein
+                        .iter()
+                        .flat_map(|p| p.ss_bonds.iter().map(|b| b.residues))
+                        .collect();
+                }
             });
             self.part.set(Some(p));
         }

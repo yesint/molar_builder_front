@@ -75,6 +75,8 @@ fn enabled() -> bool {
 struct WorkspaceState {
     page: String,
     confirmed: [bool; 6],
+    #[serde(default)]
+    retained_protein: bool,
     active_ligand: usize,
     files: Vec<FileState>,
     disabled_membrane: Option<Membrane>,
@@ -160,6 +162,7 @@ async fn save_project(ui: Ui) -> Result<(), String> {
         workspace: Some(WorkspaceState {
             page: ui.stage.get_untracked().slug().into(),
             confirmed,
+            retained_protein: !confirmed[Page::Components as usize] && untrack(|| ui.has_protein()),
             active_ligand: ui.ligand.get_untracked(),
             files,
             disabled_membrane: plan
@@ -378,7 +381,15 @@ impl Pending {
         }
         let mut confirmed = memo.map_or([true; 6], |w| w.confirmed);
         confirmed[Page::Submit as usize] = false;
-        let part = if confirmed[0]
+        let components_confirmed = confirmed[Page::Components as usize];
+        let retain_protein = memo.is_some_and(|w| w.retained_protein) && !components_confirmed;
+        if retain_protein {
+            choices.retain(|s| !s.protein_selection.is_empty());
+            for s in &mut choices {
+                s.ligand_selection.clear();
+            }
+        }
+        let part = if (components_confirmed || retain_protein)
             && choices
                 .iter()
                 .any(|s| !s.protein_selection.is_empty() || !s.ligand_selection.is_empty())
@@ -445,7 +456,10 @@ impl Pending {
         let plan = Plan {
             project: name,
             protein: p.protein.unwrap_or_default(),
-            partition: part.as_ref().map(|p| p.id.clone()),
+            partition: part
+                .as_ref()
+                .filter(|_| components_confirmed)
+                .map(|p| p.id.clone()),
             edits,
             solvent,
             membrane,

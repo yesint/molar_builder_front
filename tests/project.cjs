@@ -23,6 +23,14 @@ M  END
 $$$$
 `;
 const batch = file('batch.sdf', methane.repeat(2));
+const serine = file('serine.pdb', `ATOM      1  N   SER A   1       0.000   0.000   0.000  1.00  0.00           N
+ATOM      2  CA  SER A   1       1.450   0.000   0.000  1.00  0.00           C
+ATOM      3  C   SER A   1       2.000   1.400   0.000  1.00  0.00           C
+ATOM      4  O   SER A   1       1.350   2.400   0.000  1.00  0.00           O
+ATOM      5  CB  SER A   1       2.000  -0.700   1.200  1.00  0.00           C
+ATOM      6  OG  SER A   1       3.400  -0.750   1.200  1.00  0.00           O
+END
+`);
 const project = file('ligands.toml', `format_version=3
 [[components.selections]]
 file="batch.sdf"
@@ -106,6 +114,46 @@ async function main() {
         await status.getByText('Project TOML saved.').waitFor();
         await load.setInputFiles(await folder('again', file('again.toml', recipe), batch));
         await status.getByText('Loaded again.toml.').waitFor();
+        const mixed = await context.newPage();
+        await mixed.goto(origin);
+        await mixed.locator('#structure-file').setInputFiles(serine);
+        await mixed.locator('#partition-system:enabled').click();
+        await mixed.locator('#add-ptm').click();
+        await mixed.locator('#ptm-add').click();
+        await mixed.locator('#orient-protein').uncheck();
+        await mixed.locator('#build-protein').click();
+        await mixed.locator('[data-page=load]').click();
+        await mixed.locator('#ligand-files').setInputFiles(batch);
+        await mixed.getByLabel('mol 1', {exact:true}).uncheck();
+        async function checkProtein() {
+            await mixed.locator('[data-page=proteins]').click();
+            await mixed.locator('#protein-ready:visible').waitFor();
+            assert.match(await mixed.locator('#protein-ptms').innerText(), /SER A:1.*phosphate -2/);
+            assert.equal(await mixed.locator('#orient-protein').isChecked(), false);
+        }
+        await checkProtein();
+        const saveDraft = mixed.waitForEvent('download');
+        await mixed.getByRole('button', {name:'Save project'}).click();
+        const draft = await fs.readFile(await (await saveDraft).path());
+        await mixed.getByText('Project TOML saved.').waitFor();
+        await mixed.locator('#load-project-file').setInputFiles(await folder('mixed', file('mixed.toml', draft), serine, batch));
+        await mixed.getByText('Loaded mixed.toml.').waitFor();
+        await checkProtein();
+        await mixed.locator('[data-page=load]').click();
+        await mixed.getByLabel('mol 1', {exact:true}).check();
+        await mixed.getByLabel('mol 2', {exact:true}).uncheck();
+        const repartition = mixed.waitForResponse(r => r.url().endsWith('/api/partition'));
+        await mixed.locator('#partition-system').click();
+        assert.equal((await (await repartition).json()).ligands.length, 1);
+        await checkProtein();
+        await mixed.locator('[data-page=load]').click();
+        await mixed.getByRole('button', {name:'Remove batch.sdf'}).click();
+        await checkProtein();
+        await mixed.locator('[data-page=load]').click();
+        await mixed.getByLabel('Chain A', {exact:true}).uncheck();
+        assert.equal(await mixed.locator('#protein-ptms .protein-item').count(), 0);
+        assert.equal(await mixed.locator('#protein-ready').isVisible(), false);
+        await mixed.close();
         // Preexisting inputs with the same basename cannot mask a missing or inaccessible reference.
         const folderPage = await context.newPage();
         await folderPage.goto(origin);

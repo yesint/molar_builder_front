@@ -9,6 +9,11 @@ pub(super) struct Source {
     pub(super) models: Vec<Model>,
     pub(super) active_model: [RwSignal<usize>; 2],
 }
+impl Source {
+    fn has_selected_protein(&self) -> bool {
+        self.models.iter().any(|m| !m.expression(0).is_empty())
+    }
+}
 #[derive(Clone)]
 pub(super) struct Model {
     pub(super) upload: Upload,
@@ -293,6 +298,7 @@ pub(super) fn ligand_result_files(
 }
 fn checkbox(
     ui: Ui,
+    role: usize,
     label: String,
     targets: Vec<(RwSignal<BTreeSet<String>>, Vec<String>)>,
 ) -> impl IntoView {
@@ -335,7 +341,7 @@ fn checkbox(
                                 })
                             }
                         });
-                    ui.invalidate_components();
+                    ui.invalidate_components(role == 0);
                 }
             />
             {label}
@@ -372,13 +378,13 @@ fn group(ui: Ui, source: Source, role: usize) -> impl IntoView {
         }
     }
     let render = move |(name, selected, group): (String, RwSignal<BTreeSet<String>>, Group)| {
-        let control = checkbox(ui, name, vec![(selected, group.keys)]);
+        let control = checkbox(ui, role, name, vec![(selected, group.keys)]);
         if group.residues.len() < 2 {
             return control.into_any();
         }
         let children = paged(group.residues, move |r| {
             let label = format!("{} (resindex {})", residue_label(&r), r["id"]);
-            checkbox(ui, label, vec![(selected, vec![r["id"].to_string()])])
+            checkbox(ui, role, label, vec![(selected, vec![r["id"].to_string()])])
         });
         view! {
             <div>
@@ -393,7 +399,7 @@ fn group(ui: Ui, source: Source, role: usize) -> impl IntoView {
     view! {
         <div class="component-source">
             <h4>{source.name}</h4>
-            {checkbox(ui, "All".into(), all)}
+            {checkbox(ui, role, "All".into(), all)}
             {paged(choices, render)}
         </div>
     }
@@ -422,7 +428,7 @@ fn custom(ui: Ui, source: Source, role: usize) -> impl IntoView {
         if let Some(input) = input.get_untracked() {
             let _ = input.focus();
         }
-        ui.invalidate_components();
+        ui.invalidate_components(role == 0);
     };
     let id = format!(
         "{}-selection-{}",
@@ -550,7 +556,7 @@ fn custom(ui: Ui, source: Source, role: usize) -> impl IntoView {
                                                                 saved.with_untracked(|v| field.set_value(&v[i]));
                                                             } else {
                                                                 saved.update(|v| v[i] = value);
-                                                                ui.invalidate_components();
+                                                                ui.invalidate_components(role == 0);
                                                             }
                                                         }
                                                     />
@@ -563,7 +569,7 @@ fn custom(ui: Ui, source: Source, role: usize) -> impl IntoView {
                                                                 .update(|v| {
                                                                     v.remove(i);
                                                                 });
-                                                            ui.invalidate_components();
+                                                            ui.invalidate_components(role == 0);
                                                             if let Some(field) = input.get_untracked() {
                                                                 let _ = field.focus();
                                                             }
@@ -628,9 +634,10 @@ fn FilePicker(ui: Ui, extra: bool, status: RwSignal<&'static str>) -> impl IntoV
                     models,
                 });
             }
+            let protein_changed = batch.iter().any(Source::has_selected_protein);
             ui.files.update(|v| v.extend(batch));
             update_project_name(ui);
-            ui.invalidate_components();
+            ui.invalidate_components(protein_changed);
             Ok(())
         });
     };
@@ -673,12 +680,9 @@ fn FilePicker(ui: Ui, extra: bool, status: RwSignal<&'static str>) -> impl IntoV
                                     aria-label=format!("Remove {}", s.name)
                                     disabled=move || ui.busy.get()
                                     on:click=move |_| {
-                                        ui.files
-                                            .update(|v| {
-                                                v.remove(i);
-                                            });
+                                        let removed = ui.files.write().remove(i);
                                         update_project_name(ui);
-                                        ui.invalidate_components();
+                                        ui.invalidate_components(removed.has_selected_protein());
                                     }
                                 >
                                     "×"
