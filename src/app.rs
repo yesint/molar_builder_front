@@ -155,13 +155,11 @@ impl Ui {
         }
     }
     async fn partition_components(self) -> Result<(), String> {
-        let choices = self
-            .choices
-            .get_untracked()
-            .into_iter()
-            .filter(|s| !s.protein_selection.is_empty() || !s.ligand_selection.is_empty())
-            .collect::<Vec<_>>();
-        if !choices.is_empty() && self.part.get_untracked().is_none() {
+        let choices = self.choices.get_untracked();
+        let has_selection = choices
+            .iter()
+            .any(|s| !s.protein_selection.is_empty() || !s.ligand_selection.is_empty());
+        if has_selection && self.part.get_untracked().is_none() {
             let mut p: Partition = api::post("/api/partition", &choices, None).await?;
             if let Some(protein) = &mut p.protein {
                 protein.mark_duplicate_numbers();

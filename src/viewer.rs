@@ -440,16 +440,9 @@ impl Controller {
         })
         .await?;
         let partition = self.plan.with_untracked(|p| p.partition.clone());
-        let initial_cif = if let Some(index) = scene.ligand {
+        let initial_cif = if scene.ligand.is_some() {
             let baseline = molecule.export_cif().await?;
-            watch_edits(
-                molecule.clone(),
-                index,
-                partition.clone(),
-                self.plan,
-                self.editing,
-            )
-            .await?;
+            watch_edits(molecule.clone(), partition.clone(), self.plan, self.editing).await?;
             Some(baseline)
         } else {
             None
@@ -489,7 +482,6 @@ fn read_system(name: &str, bytes: Vec<u8>) -> Result<System, String> {
 }
 async fn watch_edits(
     molecule: MoleculeHandle,
-    index: usize,
     partition: Option<String>,
     plan: RwSignal<Plan>,
     editing: RwSignal<bool>,
@@ -500,20 +492,10 @@ async fn watch_edits(
             if !plan.with_untracked(|p| p.partition == partition) {
                 break;
             }
-            let capture = match event {
-                MoleculeEvent::Editing { enabled, .. } => {
-                    editing.set(enabled);
-                    enabled
-                }
-                MoleculeEvent::Changed { .. } => true,
+            match event {
+                MoleculeEvent::Editing { enabled, .. } => editing.set(enabled),
                 MoleculeEvent::Removed { .. } => break,
-            };
-            if capture && let Ok(cif) = molecule.export_cif().await {
-                plan.update(|p| {
-                    if p.partition == partition {
-                        p.edits.insert(index, cif);
-                    }
-                });
+                MoleculeEvent::Changed { .. } => (),
             }
         }
     });
