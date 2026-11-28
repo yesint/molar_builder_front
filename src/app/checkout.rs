@@ -108,7 +108,13 @@ async fn run_submission(ui: Ui, health: &Value, token: String) -> Result<(), Str
     });
     let r = api::post::<Value>("/api/build", &json!({"plan":plan,"token":token}), Some(&k)).await;
     done.set(true);
-    let result = r?;
+    let result = r.inspect_err(|_| {
+        ui.logs.update(|entries| {
+            if entries.len() == 1 && entries[0].1 == "Submitting build and checking credits…" {
+                entries.clear();
+            }
+        });
+    })?;
     if let Some(entries) = progress(&k).await {
         ui.logs.set(entries);
     }
@@ -358,6 +364,9 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
     let archive_notice = RwSignal::new(String::new());
     let token = RwSignal::new(String::new());
     let token_status = RwSignal::new(String::new());
+    let verified_token = RwSignal::new(None::<String>);
+    let recheck = RwSignal::new(0_u32);
+    let check_failed = RwSignal::new(false);
     let token_revision = StoredValue::new(0_u64);
     let done = move || ui.confirmed.get()[Page::Submit as usize];
     let active_token = Memo::new(move |_| {
@@ -368,7 +377,10 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         }
     });
     Effect::new(move |_| {
+        recheck.track();
         let value = active_token.get();
+        verified_token.set(None);
+        check_failed.set(false);
         token_revision.update_value(|n| *n += 1);
         if value.is_empty() {
             token_status.set(String::new());
@@ -381,6 +393,11 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 let result =
                     api::post::<Value>("/api/credits/balance", &json!({"token":value}), None).await;
                 if token_revision.get_value() == revision {
+                    if result.is_ok() {
+                        verified_token.set(Some(value));
+                    } else {
+                        check_failed.set(true);
+                    }
                     let message = match result {
                         Ok(balance) => match balance["cents"].as_i64() {
                             Some(cents) if cents < 50 => format!(
@@ -390,6 +407,9 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                             Some(cents) => format!("Balance: {}.", credits::dollars(cents)),
                             None => "Unlimited testing token.".into(),
                         },
+                        Err(error) if error == "Unknown credit token" => {
+                            "This token was not found. Check the token and try again.".into()
+                        }
                         Err(error) => format!("Could not check balance: {error}"),
                     };
                     token_status.set(message);
@@ -403,7 +423,7 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         }
         let h = ui.health.get_untracked();
         let payment_token = token.get_untracked().trim().to_owned();
-        if payment_token.is_empty() {
+        if verified_token.with_untracked(|v| v.as_ref() != Some(&payment_token)) {
             return;
         }
         archive_notice.set(String::new());
@@ -475,7 +495,7 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 type="button"
                 disabled=move || {
                     !ui.ready() || !ui.confirmed.get()[Page::Solvent as usize] || ui.busy.get()
-                        || token.with(|t| t.trim().is_empty())
+                        || verified_token.with(|v| v.as_ref() != Some(&token.get()))
                 }
                 hidden=done
                 on:click=submit
@@ -499,6 +519,13 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                 }
             }}
         </p>
+        <button
+            class="secondary"
+            hidden=move || !check_failed.get()
+            on:click=move |_| recheck.update(|n| *n = n.wrapping_add(1))
+        >
+            "Check balance again"
+        </button>
         <p hidden=done>
             "Don’t have a payment token? "
             <a href="/credits" on:click=move |ev| switch_mode(ui, ev, "/credits")>
