@@ -22,7 +22,7 @@ web-sys = { version = "0.3", features = [
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 molar = { version = "=2.4.2", default-features = false }
-molar_vis_web = { git = "https://github.com/yesint/molar_vis", rev = "f07b16d6aec7729f3dfeda831caf291fe2455b72" }
+molar_vis_web = { git = "https://github.com/yesint/molar_vis", rev = "b1298656da0d9188045fa6d2de624029d8979e49" }
 
 [workspace]
 

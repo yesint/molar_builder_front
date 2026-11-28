@@ -2613,7 +2613,7 @@ dependencies = [
 [[package]]
 name = "molar_vis_core"
 version = "0.3.0"
-source = "git+https://github.com/yesint/molar_vis?rev=f07b16d6aec7729f3dfeda831caf291fe2455b72#f07b16d6aec7729f3dfeda831caf291fe2455b72"
+source = "git+https://github.com/yesint/molar_vis?rev=b1298656da0d9188045fa6d2de624029d8979e49#b1298656da0d9188045fa6d2de624029d8979e49"
 dependencies = [
  "bytemuck",
  "console_error_panic_hook",
@@ -2646,7 +2646,7 @@ dependencies = [
 [[package]]
 name = "molar_vis_web"
 version = "0.3.0"
-source = "git+https://github.com/yesint/molar_vis?rev=f07b16d6aec7729f3dfeda831caf291fe2455b72#f07b16d6aec7729f3dfeda831caf291fe2455b72"
+source = "git+https://github.com/yesint/molar_vis?rev=b1298656da0d9188045fa6d2de624029d8979e49#b1298656da0d9188045fa6d2de624029d8979e49"
 dependencies = [
  "futures-channel",
  "molar",
