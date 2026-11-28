@@ -1,11 +1,7 @@
 use super::*;
 #[component]
 pub(super) fn SolventPage(ui: Ui) -> impl IntoView {
-    let draft = RwSignal::new(
-        ui.plan
-            .with_untracked(|p| p.solvent.clone())
-            .unwrap_or_else(|| Plan::default().solvent.unwrap()),
-    );
+    let draft = ui.solvent_draft;
     let enabled = move || ui.plan.with(|p| p.solvent.is_some());
     let membrane = move || ui.plan.with(|p| p.membrane.is_some());
     let invalidate = move || {
@@ -75,7 +71,7 @@ pub(super) fn SolventPage(ui: Ui) -> impl IntoView {
                     type="number"
                     min="1"
                     step="1"
-                    value="50"
+                    prop:value=move || draft.with(|s| s.waters_per_lipid.to_string())
                     required
                     node_ref=waters_per_lipid
                     on:input=move |e| {
@@ -91,7 +87,7 @@ pub(super) fn SolventPage(ui: Ui) -> impl IntoView {
                     type="number"
                     min="0"
                     step="0.1"
-                    value="1"
+                    prop:value=move || draft.with(|s| s.clearance_nm.to_string())
                     required
                     node_ref=clearance_nm
                     on:input=move |e| {
@@ -103,6 +99,7 @@ pub(super) fn SolventPage(ui: Ui) -> impl IntoView {
                 <label for="assembly-salt">"Salt"</label>
                 <select
                     id="assembly-salt"
+                    prop:value=move || draft.with(|s| s.salt.clone())
                     on:change=move |e| {
                         draft.update(|s| s.salt = event_target_value(&e));
                         save();
@@ -119,7 +116,7 @@ pub(super) fn SolventPage(ui: Ui) -> impl IntoView {
                     type="number"
                     min="0"
                     step="0.01"
-                    value="0.15"
+                    prop:value=move || draft.with(|s| s.concentration.to_string())
                     required
                     node_ref=concentration
                     on:input=move |e| {

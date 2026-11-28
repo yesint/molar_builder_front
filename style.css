@@ -37,3 +37,10 @@ footer { margin-top: 28px; }
 
 .submit-token-row { align-items: center; }
 .submit-token-row label { margin: 0; }
+
+.project-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.project-heading h2 { margin: 0; }
+.project-file-tools { display: inline-flex; align-items: center; gap: .2rem; }
+.project-icon { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; padding: .3rem; }
+.project-icon svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.project-file-status { flex-basis: 100%; font-size: .85rem; font-weight: 400; overflow-wrap: anywhere; }

@@ -9,7 +9,7 @@ pub(super) enum Page {
     Submit,
 }
 impl Page {
-    const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Components,
         Self::Protein,
         Self::Ligands,
@@ -69,7 +69,7 @@ impl Page {
             Self::Submit => "assembly-ready",
         }
     }
-    fn allowed(self, ui: Ui) -> bool {
+    pub(super) fn allowed(self, ui: Ui) -> bool {
         match self {
             Self::Protein => {
                 ui.has_protein() || ui.uploads.with(|v| v.iter().any(|u| u.format != "sdf"))
@@ -185,7 +185,8 @@ pub(super) fn BetaTerms(ui: Ui) -> impl IntoView {
             "Generated systems are free to use for any purpose under "
             <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">
                 "CC BY 4.0"
-            </a>". Force field files required to run simulations are distributed under their respective open source licenses. Data will be used to debug the builder and may also be used to train AI models."
+            </a>
+            ". Force field files required to run simulations are distributed under their respective open source licenses. Data will be used to debug the builder and may also be used to train AI models."
         </p>
         <p>"If you don’t agree with these terms, do not press “Submit”."</p>
     }
@@ -213,18 +214,27 @@ pub(super) fn ViewerSurface(ui: Ui, panel: Panel) -> impl IntoView {
 fn Navigation(ui: Ui) -> impl IntoView {
     view! {
         <aside class="project-tree">
-            <h2 class="mode-heading">
-                <a
-                    href=move || ui.credits.get().then(|| format!("/#{}", ui.stage.get().slug()))
-                    on:click=move |ev| {
-                        if ui.credits.get_untracked() {
-                            switch_mode(ui, ev, &format!("/#{}", ui.stage.get_untracked().slug()));
+            <div class="project-heading">
+                <h2 class="mode-heading">
+                    <a
+                        href=move || {
+                            ui.credits.get().then(|| format!("/#{}", ui.stage.get().slug()))
                         }
-                    }
-                >
-                    "Project"
-                </a>
-            </h2>
+                        on:click=move |ev| {
+                            if ui.credits.get_untracked() {
+                                switch_mode(
+                                    ui,
+                                    ev,
+                                    &format!("/#{}", ui.stage.get_untracked().slug()),
+                                );
+                            }
+                        }
+                    >
+                        "Project"
+                    </a>
+                </h2>
+                <project::ProjectFiles ui />
+            </div>
             <nav aria-label="Project sections" hidden=move || ui.credits.get()>
                 <ul>
                     {Page::ALL

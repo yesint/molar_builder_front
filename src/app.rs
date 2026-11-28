@@ -7,6 +7,7 @@ mod components;
 mod glycan;
 mod ligands;
 mod membrane;
+mod project;
 mod protein;
 mod solvent;
 mod workspace;
@@ -26,6 +27,9 @@ use web_sys::HtmlInputElement;
 #[derive(Clone, Copy)]
 struct Ui {
     plan: RwSignal<Plan>,
+    token: RwSignal<String>,
+    project_revision: RwSignal<u32>,
+    solvent_draft: RwSignal<Solvent>,
     stage: RwSignal<Page>,
     credits: RwSignal<bool>,
     help: Modal,
@@ -182,6 +186,9 @@ pub fn Builder() -> impl IntoView {
     let (viewer, rx) = Viewer::new();
     let ui = Ui {
         plan: RwSignal::new(Plan::default()),
+        token: RwSignal::new(String::new()),
+        project_revision: RwSignal::new(0),
+        solvent_draft: RwSignal::new(Plan::default().solvent.unwrap()),
         stage: RwSignal::new(Page::Components),
         credits: RwSignal::new(false),
         help: Modal::new(),

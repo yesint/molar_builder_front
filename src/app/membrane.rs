@@ -97,7 +97,7 @@ fn row(ui: Ui, row: Row, state: PickerState, composition: Memo<Composition>) -> 
                                         min="0"
                                         step="any"
                                         required
-                                        value=if i == 0 { row.lower } else { row.upper }
+                                        prop:value=move || ui.plan.with(|p| p.membrane.as_ref().and_then(|m| m.rows.iter().find(|r| key.with_value(|id| id == &r.id))).map(|r| if i == 0 { r.lower } else { r.upper }).unwrap_or_default().to_string())
                                         id=id.clone()
                                         aria-label=format!("{} {side} mole percentage", row.id)
                                         aria-describedby=format!(
@@ -222,6 +222,15 @@ pub(super) fn MembranePage(ui: Ui) -> impl IntoView {
         }
     };
     let balance_choice = RwSignal::new(String::new());
+    Effect::new(move |_| {
+        ui.project_revision.track();
+        balance_choice.set(ui.plan.with_untracked(|p| {
+            p.membrane
+                .as_ref()
+                .and_then(|m| m.balancing_lipid.clone())
+                .unwrap_or_default()
+        }));
+    });
     let balance_options = move || {
         ui.plan.with(|p| {
             p.membrane
@@ -564,7 +573,7 @@ pub(super) fn MembranePage(ui: Ui) -> impl IntoView {
                         <input
                             id="cell-size"
                             type="number"
-                            value="6"
+                            prop:value=move || ui.plan.with(|p| p.membrane.as_ref().map_or(6., |m| m.size_nm).to_string())
                             min="3"
                             step="0.1"
                             required
@@ -583,7 +592,7 @@ pub(super) fn MembranePage(ui: Ui) -> impl IntoView {
                         <input
                             id="xy-margin"
                             type="number"
-                            value="1"
+                            prop:value=move || ui.plan.with(|p| p.membrane.as_ref().map_or(1., |m| m.margin_nm).to_string())
                             min="0"
                             step="0.1"
                             required

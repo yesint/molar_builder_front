@@ -406,7 +406,7 @@ fn BuildLog(ui: Ui) -> impl IntoView {
 pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
     let credit_notice = RwSignal::new(String::new());
     let archive_notice = RwSignal::new(String::new());
-    let token = RwSignal::new(String::new());
+    let token = ui.token;
     let token_status = RwSignal::new(String::new());
     let verified_token = RwSignal::new(None::<String>);
     let recheck = RwSignal::new(0_u32);
@@ -461,7 +461,8 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             });
         }
     });
-    let submit = move |_| {
+    let submit = move |event: leptos::ev::SubmitEvent| {
+        event.prevent_default();
         if !ui.ready() || !ui.confirmed.get_untracked()[Page::Solvent as usize] {
             return;
         }
@@ -476,6 +477,12 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         ui.task(async move { run_submission(ui, &h, payment_token, credit_notice).await });
     };
     let unsaved = RwSignal::new(false);
+    Effect::new(move |_| {
+        ui.project_revision.track();
+        unsaved.set(false);
+        archive_notice.set(String::new());
+        credit_notice.set(String::new());
+    });
     Effect::new(move |_| {
         if ui.result.get().is_some() {
             unsaved.set(true);
@@ -522,13 +529,15 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         <div id="submission-fee" class="notice">
             <BetaTerms ui />
         </div>
-        <div class="actions submit-token-row" hidden=done>
+        <form class="actions submit-token-row" autocomplete="on" method="post" hidden=done on:submit=submit>
             <label hidden=done>
                 "Token "
                 <input
                     id="build-token"
-                    type="text"
-                    autocomplete="off"
+                    name="token"
+                    type="password"
+                    autocomplete="current-password"
+                    prop:value=move || token.get()
                     spellcheck="false"
                     disabled=move || ui.busy.get()
                     aria-describedby="build-token-status"
@@ -537,17 +546,16 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             </label>
             <button
                 id="assemble-system"
-                type="button"
+                type="submit"
                 disabled=move || {
                     !ui.ready() || !ui.confirmed.get()[Page::Solvent as usize] || ui.busy.get()
                         || verified_token.with(|v| v.as_ref() != Some(&token.get()))
                 }
                 hidden=done
-                on:click=submit
             >
                 "Submit"
             </button>
-        </div>
+        </form>
         <p
             id="build-credit-notice"
             class="notice"

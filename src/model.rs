@@ -135,7 +135,10 @@ impl Modification {
     }
 }
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Protein {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chains: Option<Vec<char>>,
     pub orient: bool,
     pub mutations: Vec<Mutation>,
     #[serde(serialize_with = "serialize_ptms")]

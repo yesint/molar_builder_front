@@ -4,18 +4,18 @@ use std::collections::BTreeSet;
 
 #[derive(Clone)]
 pub(super) struct Source {
-    name: String,
-    extra: bool,
-    models: Vec<Model>,
-    active_model: [RwSignal<usize>; 2],
+    pub(super) name: String,
+    pub(super) extra: bool,
+    pub(super) models: Vec<Model>,
+    pub(super) active_model: [RwSignal<usize>; 2],
 }
 #[derive(Clone)]
-struct Model {
-    upload: Upload,
+pub(super) struct Model {
+    pub(super) upload: Upload,
     groups: [Vec<Group>; 2],
-    selected: [RwSignal<BTreeSet<String>>; 2],
-    custom: [RwSignal<Vec<String>>; 2],
-    draft: [RwSignal<String>; 2],
+    pub(super) selected: [RwSignal<BTreeSet<String>>; 2],
+    pub(super) custom: [RwSignal<Vec<String>>; 2],
+    pub(super) draft: [RwSignal<String>; 2],
 }
 #[derive(Clone)]
 struct Group {
@@ -40,7 +40,7 @@ pub(super) fn residue_label(r: &Value) -> String {
     )
 }
 impl Model {
-    fn new(upload: Upload, index: usize, extra: bool) -> Self {
+    pub(super) fn new(upload: Upload, index: usize, extra: bool) -> Self {
         let report = &upload.report;
         let mut groups = [vec![], vec![]];
         let mut selected = [BTreeSet::new(), BTreeSet::new()];
@@ -121,7 +121,7 @@ impl Model {
             custom: std::array::from_fn(|_| RwSignal::new(vec![])),
         }
     }
-    fn expression(&self, role: usize) -> String {
+    pub(super) fn expression(&self, role: usize) -> String {
         let selected = self.selected[role].get();
         let report = &self.upload.report;
         let mut parts = vec![];
@@ -597,7 +597,7 @@ fn FilePicker(ui: Ui, extra: bool, status: RwSignal<&'static str>) -> impl IntoV
             "load-structure",
             "structure-file",
             "structure-filename",
-            "Load...",
+            "Load structure...",
         )
     };
     let upload = move |_| {
@@ -629,6 +629,7 @@ fn FilePicker(ui: Ui, extra: bool, status: RwSignal<&'static str>) -> impl IntoV
                 });
             }
             ui.files.update(|v| v.extend(batch));
+            update_project_name(ui);
             ui.invalidate_components();
             Ok(())
         });
@@ -676,6 +677,7 @@ fn FilePicker(ui: Ui, extra: bool, status: RwSignal<&'static str>) -> impl IntoV
                                             .update(|v| {
                                                 v.remove(i);
                                             });
+                                        update_project_name(ui);
                                         ui.invalidate_components();
                                     }
                                 >
@@ -774,10 +776,8 @@ fn SelectionTabs(ui: Ui, role: usize) -> impl IntoView {
     }
 }
 
-#[component]
-pub(super) fn ComponentsPage(ui: Ui) -> impl IntoView {
-    Effect::new(move |_| {
-        let files = ui.files.get();
+fn update_project_name(ui: Ui) {
+    ui.files.with_untracked(|files| {
         let project = files
             .iter()
             .find(|s| !s.extra)
@@ -800,6 +800,12 @@ pub(super) fn ComponentsPage(ui: Ui) -> impl IntoView {
         if ui.plan.with_untracked(|p| p.project != project) {
             ui.plan.update(|p| p.project = project);
         }
+    });
+}
+#[component]
+pub(super) fn ComponentsPage(ui: Ui) -> impl IntoView {
+    Effect::new(move |_| {
+        let files = ui.files.get();
         let models = files.iter().flat_map(|s| &s.models);
         ui.uploads
             .set(models.clone().map(|m| m.upload.clone()).collect());
