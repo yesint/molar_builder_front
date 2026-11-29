@@ -737,21 +737,36 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
         })
     };
     let busy = move || ui.busy.get() || choosing.get();
+    let tooltip_dismissed = RwSignal::new(false);
     view! {
         <span class="project-file-tools">
             <button
                 type="button"
                 class="secondary project-icon"
-                title="Load project"
+                title=move || native.get().then_some("Load project")
                 aria-label="Load project"
                 disabled=busy
                 aria-describedby=move || (!native.get()).then_some("folder-upload-note")
+                on:focus=move |_| tooltip_dismissed.set(false)
+                on:pointerenter=move |_| tooltip_dismissed.set(false)
+                on:keydown=move |ev| {
+                    if ev.key() == "Escape" {
+                        tooltip_dismissed.set(true);
+                    }
+                }
                 on:click=choose
             >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8H3z" />
                 </svg>
             </button>
+            <span
+                id="folder-upload-note"
+                role="tooltip"
+                hidden=move || native.get() || tooltip_dismissed.get()
+            >
+                "Your browser asks about the whole folder. The builder uploads only the molecular inputs listed in the project TOML."
+            </span>
             <button
                 type="button"
                 class="secondary project-icon"
@@ -772,9 +787,6 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
                 hidden
                 on:change=picked
             />
-        </span>
-        <span class="project-file-status" id="folder-upload-note" hidden=move || native.get()>
-            "Your browser asks about the whole folder. The builder uploads only the molecular inputs listed in the project TOML."
         </span>
         <label class="project-document" hidden=move || documents.with(|v| v.len() < 2)>
             "Project file"
