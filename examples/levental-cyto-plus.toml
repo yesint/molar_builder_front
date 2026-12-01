@@ -1,0 +1,39 @@
+# Cyto+ asymmetric plasma membrane from Doktorova et al., Cell (2025).
+# https://doi.org/10.1016/j.cell.2025.02.034
+# Each leaflet contains ten times the lipid counts in frame 0 of the deposited
+# Cyto+ trajectory (https://zenodo.org/records/14748699).
+# The upper leaflet is exoplasmic and the lower leaflet is cytoplasmic.
+# To reproduce the build, pass a conformer library containing all 12 species
+# with --library. PDPE, OAPE and PLQS require conformers from the Cyto+ model.
+
+[membrane]
+geometry = "Square"
+lipid_count = "Number"
+
+[membrane.lipids]
+PSM  = { upper = 180, lower = 0 }
+NSM  = { upper = 140, lower = 0 }
+LSM  = { upper = 120, lower = 0 }
+SOPC = { upper = 100, lower = 0 }
+PAPC = { upper = 60,  lower = 0 }
+PLPC = { upper = 200, lower = 200 }
+POPC = { upper = 0,   lower = 80 }
+PAPS = { upper = 0,   lower = 300 }
+# These three conformer sets come from cytoPlus.gro. Their phosphate anchor
+# heights are the mean distances in nm from the midpoint of the two P layers.
+# PDPE and PLQS lack catalogue areas. Their initial packing areas (nm²) are
+# the mean projected Voronoi areas of P sites in the source cytoplasmic leaflet,
+# including cholesterol O3 sites, estimated on a periodic 1024 x 1024 grid.
+PDPE = { upper = 0, lower = 180, area = 0.57029, anchor_z = 2.21898 }
+OAPE = { upper = 0, lower = 80,                  anchor_z = 2.20058 }
+PLQS = { upper = 0, lower = 200, area = 0.52475, anchor_z = 2.24225 }
+CHL1 = { upper = 1010, lower = 290 }
+
+[builder]
+seed = 42
+
+[solvation]
+# The Cyto+ coordinate file contains 25,283 waters per 314 lipids.
+waters_per_lipid = 80.5
+salt = ["NaCl", 0.15]
+neutralize = true
