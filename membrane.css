@@ -8,7 +8,7 @@
 .help-button { position: relative; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; border-radius: 50%; font-size: .75rem; line-height: 1; flex: none; }
 .help-button::after { content: ""; position: absolute; inset: -.25rem; border-radius: 50%; }
 #about-builder { width: min(38rem, calc(100% - 2rem)); }
-#stage-help { width: min(28rem, calc(100% - 2rem)); }
+#stage-help, #import-warning { width: min(28rem, calc(100% - 2rem)); }
 #stage-help p { margin-bottom: 0; }
 .dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .dialog-title h2 { margin: 0; }

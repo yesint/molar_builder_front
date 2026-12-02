@@ -679,7 +679,7 @@ async fn load_project(
     ui: Ui,
     document: String,
     directory: &ProjectDirectory,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let doc = directory
         .file(&document)
         .await?
@@ -690,11 +690,12 @@ async fn load_project(
     if header.contains_key("membrane") {
         load_catalog(ui).await?;
     }
-    let (project, message) =
+    let (project, warning) =
         if header.get("format_version").is_none() && header.contains_key("membrane") {
-            ui.catalog.with_untracked(|c| import_counts(&text, c))?
+            let (project, warning) = ui.catalog.with_untracked(|c| import_counts(&text, c))?;
+            (project, Some(warning))
         } else {
-            (parse(&text)?, format!("Loaded {document}."))
+            (parse(&text)?, None)
         };
     let references: BTreeSet<_> = project
         .components
@@ -735,7 +736,7 @@ async fn load_project(
     }
     .restore(ui)
     .await?;
-    Ok(message)
+    Ok(warning)
 }
 
 #[component]
@@ -750,6 +751,8 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
     let documents = RwSignal::new(Vec::<String>::new());
     let message = RwSignal::new(String::new());
     let failed = RwSignal::new(false);
+    let import_dialog = Modal::new();
+    let import_warning = RwSignal::new(String::new());
     let load = move |path: String| {
         if path.is_empty() {
             return;
@@ -757,9 +760,15 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
         ui.task(async move {
             let files = directory.get_value();
             match load_project(ui, path.clone(), &files).await {
-                Ok(status) => {
+                Ok(warning) => {
                     failed.set(false);
-                    message.set(status);
+                    if let Some(warning) = warning {
+                        message.set(String::new());
+                        import_warning.set(warning);
+                        import_dialog.open();
+                    } else {
+                        message.set(format!("Loaded {path}."));
+                    }
                 }
                 Err(e) => {
                     failed.set(true);
@@ -936,5 +945,20 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
         >
             {move || message.get()}
         </span>
+        <dialog
+            id="import-warning"
+            role="alertdialog"
+            aria-labelledby="import-warning-title"
+            aria-describedby="import-warning-text"
+            node_ref=import_dialog.0
+        >
+            <h2 id="import-warning-title">"Membrane import warning"</h2>
+            <p id="import-warning-text">{move || import_warning.get()}</p>
+            <form method="dialog">
+                <button type="submit" autofocus>
+                    "OK"
+                </button>
+            </form>
+        </dialog>
     }
 }

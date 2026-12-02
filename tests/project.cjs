@@ -89,7 +89,7 @@ async function main() {
         await page.keyboard.press('Escape');
         await folderTip.waitFor({state:'hidden'});
         await page.getByRole('button',{name:'Load structure...'}).waitFor();
-        assert.deepEqual(await page.locator('.project-heading button').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Load project', 'Save project']);
+        assert.deepEqual(await page.locator('.project-heading button:visible').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Load project', 'Save project']);
         const load = page.locator('#load-project-file');
         const status = page.locator('.project-file-status');
         await load.setInputFiles(await folder('membrane', membrane));
@@ -179,7 +179,16 @@ async function main() {
             const filename = name + '.toml';
             const declaration = await fs.readFile(path.join(__dirname, '../examples', filename), 'utf8');
             await folderPage.locator('#load-project-file').setInputFiles(await folder(name, file(filename, declaration)));
-            await folderPage.getByText('Imported the ' + count + '-lipid composition', {exact:false}).waitFor();
+            const warning = folderPage.getByRole('alertdialog', {name:'Membrane import warning'});
+            const warningText = 'Imported the ' + count + '-lipid composition';
+            await warning.getByText(warningText, {exact:false}).waitFor();
+            assert.equal(await folderPage.locator('.project-file-status').textContent(), '');
+            if (name === 'marrink-plasma-membrane') {
+                await warning.getByRole('button', {name:'OK'}).click();
+            } else {
+                await folderPage.keyboard.press('Escape');
+            }
+            await warning.waitFor({state:'hidden'});
             assert.equal(await folderPage.locator('input[aria-label$="inner mole percentage"]').count(), species);
         }
         const nested = await folder('nested', file('input/recipe.toml', project.buffer), file('input/batch.sdf', batch.buffer));
