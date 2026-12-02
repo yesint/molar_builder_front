@@ -1,0 +1,107 @@
+# Idealized mammalian plasma membrane. Ingólfsson et al., JACS (2014).
+# https://doi.org/10.1021/ja507832e
+# The 63 rows reproduce Table S2 (9,913 outer and 9,326 inner lipids).
+# https://acs.figshare.com/articles/journal_contribution/2041893
+# Table S1 gives the atomistic chain ranges. This input selects one chemical
+# representative per Martini species. Upper is exoplasmic and lower is cytoplasmic.
+# Table S2 averages cholesterol, DAG and ceramide leaflet counts over the final 5 µs.
+# This file rebuilds the mixture independently of the original CG coordinates.
+#
+# Areas (nm²) are initial packing weights from periodic, planar Voronoi polygons
+# in the deposited 40 µs frame, averaged over both leaflets within each species.
+# The sites use PO4, CP, AM1, ROH or GL1 as available. With the published totals
+# the box matches the CG patch area. These are geometric, single-frame estimates.
+# https://cgmartini.nl/docs/downloads/example-applications/lipid-membranes.html
+# Gangliosides use CHARMM36 ceramide and carbohydrate patches. Their headgroup
+# coordinates come from https://zenodo.org/records/17312619. The local library
+# also contains the added tail combinations and the PI(3,4)P2 template.
+# Atomistic PIP2 and PIP3 contain one protonated ring phosphate (-4 and -6 e).
+#
+# To reproduce the atomistic build, supply a conformer library for all 63 species
+# with --library. The benchmark used 38 stock and 25 additional conformer sets.
+
+[membrane]
+geometry = "Square"
+lipid_count = "Number"
+
+[membrane.lipids]
+# Each comment gives the CG name and the chosen atomistic tails.
+# PE2PC denotes PC(16:0/20:2). The CHARMM library name PEPC denotes PC(16:0/22:1).
+POPC    = { upper = 1205, lower =  550, area = 0.5407324 }  # POPC  16:0/18:1
+DOPC    = { upper =  106, lower =   49, area = 0.5245223 }  # DOPC  18:1/18:1
+PLPC    = { upper = 1772, lower =  810, area = 0.5809791 }  # PIPC  16:0/18:2
+PE2PC   = { upper =   71, lower =   32, area = 0.5729931, anchor_z = 1.700 }  # PEPC  16:0/20:2
+PAPC    = { upper =  283, lower =  129, area = 0.6227377 }  # PAPC  16:0/20:4
+DAPC    = { upper =   35, lower =   16, area = 0.7298562 }  # DAPC  20:4/20:4
+SDPC    = { upper =   71, lower =   32, area = 0.6416632 }  # PUPC  18:0/22:6
+POPE    = { upper =  135, lower =  569, area = 0.5051301 }  # POPE  16:0/18:1
+DOPE    = { upper =   44, lower =  190, area = 0.5250360 }  # DOPE  18:1/18:1
+PLPE    = { upper =   90, lower =  380, area = 0.5433823 }  # PIPE  16:0/18:2
+PQPE    = { upper =   22, lower =   95, area = 0.5653316, anchor_z = 1.700 }  # PQPE  16:0/20:3
+PAPE    = { upper =  124, lower =  522, area = 0.5975452 }  # PAPE  16:0/20:4
+DAPE    = { upper =   78, lower =  332, area = 0.6848817 }  # DAPE  20:4/20:4
+SDPE    = { upper =   44, lower =  190, area = 0.6019290 }  # PUPE  18:0/22:6
+DUPE    = { upper =   22, lower =   95, area = 0.7342817, anchor_z = 2.050 }  # DUPE  22:6/22:6
+PSM     = { upper =  611, lower =  279, area = 0.5331406 }  # DPSM  18:1/16:0
+DBSM    = { upper =  133, lower =   61, area = 0.5383691, anchor_z = 2.500 }  # DBSM  d22:1/22:0
+DXSM    = { upper =  247, lower =  113, area = 0.5382075, anchor_z = 2.700 }  # DXSM  d24:1/24:0
+OSM     = { upper =   38, lower =   17, area = 0.5608707 }  # POSM  18:1/18:1
+PGSM    = { upper =   38, lower =   17, area = 0.5474694, anchor_z = 2.100 }  # PGSM  d18:1/20:1
+NSM     = { upper =  381, lower =  174, area = 0.5306840 }  # PNSM  18:1/24:1
+BNSM    = { upper =  191, lower =   86, area = 0.5323607, anchor_z = 2.700 }  # BNSM  d22:1/24:1
+XNSM    = { upper =  267, lower =  121, area = 0.5395110, anchor_z = 2.700 }  # XNSM  d24:1/24:1
+POPS    = { upper =    0, lower =  200, area = 0.5495229 }  # POPS  16:0/18:1
+PLPS    = { upper =    0, lower =   79, area = 0.6133124 }  # PIPS  16:0/18:2
+PQPS    = { upper =    0, lower =   39, area = 0.6117408, anchor_z = 1.700 }  # PQPS  16:0/20:3
+PAPS    = { upper =    0, lower =  461, area = 0.6561841 }  # PAPS  16:0/20:4
+DAPS    = { upper =    0, lower =   20, area = 0.8026927 }  # DAPS  20:4/20:4
+SDPS    = { upper =    0, lower =  180, area = 0.6429389 }  # PUPS  18:0/22:6
+DUPS    = { upper =    0, lower =   20, area = 0.7517094, anchor_z = 2.050 }  # DUPS  22:6/22:6
+DPG1    = { upper =   89, lower =    0, area = 0.5614999, anchor_z = 1.900 }  # DPG1  GM1 d18:1/16:0
+DXG1    = { upper =   51, lower =    0, area = 0.5361794, anchor_z = 1.900 }  # DXG1  GM1 d24:1/24:0
+PNG1    = { upper =   64, lower =    0, area = 0.5194761, anchor_z = 1.900 }  # PNG1  GM1 d18:1/24:1
+XNG1    = { upper =   51, lower =    0, area = 0.5752593, anchor_z = 1.900 }  # XNG1  GM1 d24:1/24:1
+DPG3    = { upper =   89, lower =    0, area = 0.5234454, anchor_z = 1.900 }  # DPG3  GM3 d18:1/16:0
+DXG3    = { upper =   51, lower =    0, area = 0.5224037, anchor_z = 1.900 }  # DXG3  GM3 d24:1/24:0
+PNG3    = { upper =   64, lower =    0, area = 0.5348301, anchor_z = 1.900 }  # PNG3  GM3 d18:1/24:1
+XNG3    = { upper =   51, lower =    0, area = 0.5172340, anchor_z = 1.900 }  # XNG3  GM3 d24:1/24:1
+POPI    = { upper =    0, lower =  137, area = 0.5458275 }  # POPI  16:0/18:1
+PLPI    = { upper =    0, lower =  120, area = 0.5947173 }  # PIPI  16:0/18:2
+SAPI    = { upper =    0, lower =  120, area = 0.6432237 }  # PAPI  18:0/20:4
+SDPI    = { upper =    0, lower =   51, area = 0.6210358 }  # PUPI  18:0/22:6
+POPA    = { upper =    0, lower =   46, area = 0.5373313 }  # POPA  16:0/18:1
+PLPA    = { upper =    0, lower =   39, area = 0.5484630 }  # PIPA  16:0/18:2
+PAPA    = { upper =    0, lower =   39, area = 0.6542002 }  # PAPA  16:0/20:4
+SDPA    = { upper =    0, lower =   17, area = 0.6216845 }  # PUPA  18:0/22:6
+POPI13  = { upper =    0, lower =   48, area = 0.5749090 }  # POP1  16:0/18:1 (PI(3)P)
+POPI2C  = { upper =    0, lower =   48, area = 0.5433989, anchor_z = 1.900 }  # POP2  16:0/18:1 (PI(3,4)P2, proton on P3)
+POPI33  = { upper =    0, lower =   48, area = 0.5599807 }  # POP3  16:0/18:1 (PI(3,4,5)P3, proton on P3)
+CER160  = { upper =   30, lower =   16, area = 0.4440533 }  # DPCE  18:1/16:0
+DXCE    = { upper =   17, lower =    9, area = 0.4375021, anchor_z = 2.400 }  # DXCE  d24:1/24:0
+CER241  = { upper =   20, lower =   12, area = 0.4592381 }  # PNCE  18:1/24:1
+XNCE    = { upper =   17, lower =    9, area = 0.5211238, anchor_z = 2.400 }  # XNCE  d24:1/24:1
+LPC16   = { upper =   64, lower =    0, area = 0.5222190 }  # PPC  16:0
+OPC     = { upper =   20, lower =    0, area = 0.4987205, anchor_z = 1.900 }  # OPC  18:1
+IPC     = { upper =   18, lower =    0, area = 0.6127078, anchor_z = 1.900 }  # IPC  18:2
+APC     = { upper =   18, lower =    0, area = 0.6825239, anchor_z = 1.900 }  # APC  20:4
+UPC     = { upper =    7, lower =    0, area = 0.6843334, anchor_z = 1.900 }  # UPC  22:6
+POGL    = { upper =   25, lower =   17, area = 0.4332161 }  # PODG  16:0/18:1
+PLGL    = { upper =   23, lower =   15, area = 0.4523754 }  # PIDG  16:0/18:2
+SAGL    = { upper =   23, lower =   15, area = 0.5386890 }  # PADG  18:0/20:4
+SDGL    = { upper =    9, lower =    6, area = 0.5224073 }  # PUDG  18:0/22:6
+CHL1    = { upper = 3104, lower = 2656, area = 0.4400103 }  # CHOL  cholesterol
+
+[builder]
+seed = 42
+# Use a short proxy relaxation and a hard clearance for initial placement.
+packing_sweeps = 8
+collective_steps = 0
+
+[builder.replacement]
+minimum_atom_distance_nm = 0.035
+
+[solvation]
+# The CG model contains 292,306 four-water beads, about 61 waters per lipid.
+waters_per_lipid = 61.0
+salt = ["NaCl", 0.15]
+neutralize = true
