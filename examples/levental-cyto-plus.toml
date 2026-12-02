@@ -3,8 +3,7 @@
 # Each leaflet contains ten times the lipid counts in frame 0 of the deposited
 # Cyto+ trajectory (https://zenodo.org/records/14748699).
 # The upper leaflet is exoplasmic and the lower leaflet is cytoplasmic.
-# To reproduce the build, pass a conformer library containing all 12 species
-# with --library. PDPE, OAPE and PLQS require conformers from the Cyto+ model.
+# Run the full model locally: bilayer-builder run levental-cyto-plus.toml --run-dir levental-cyto-plus-build
 
 [membrane]
 geometry = "Square"

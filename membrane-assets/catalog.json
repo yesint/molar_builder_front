@@ -289,6 +289,50 @@
       "sha256": "6480c170e087732750b2ac0989915900363586c22b815474b768396467475851"
     },
     {
+      "id": "APC",
+      "name": "APC",
+      "group": "Lysophosphatidylcholines",
+      "family": "Phospholipids",
+      "subfamily": "Lysophosphatidylcholines",
+      "area_nm2": 0.6825239,
+      "tails": "20:4",
+      "image": "membrane-assets/apc.svg",
+      "sha256": "cd9999a9aefcc9448ab56148cb048b3dd50c7863f76263c866331e88b6b9b243"
+    },
+    {
+      "id": "IPC",
+      "name": "IPC",
+      "group": "Lysophosphatidylcholines",
+      "family": "Phospholipids",
+      "subfamily": "Lysophosphatidylcholines",
+      "area_nm2": 0.6127078,
+      "tails": "18:2",
+      "image": "membrane-assets/ipc.svg",
+      "sha256": "a8145c4fd8b39187a7701e7165594026beda00b181b8cd64cf37ce4d99001290"
+    },
+    {
+      "id": "OPC",
+      "name": "OPC",
+      "group": "Lysophosphatidylcholines",
+      "family": "Phospholipids",
+      "subfamily": "Lysophosphatidylcholines",
+      "area_nm2": 0.4987205,
+      "tails": "18:1",
+      "image": "membrane-assets/opc.svg",
+      "sha256": "cb3dadd1957d46f0afdaa6a09720ff2f0148fc1fd92547974d664ce3db10ba6d"
+    },
+    {
+      "id": "UPC",
+      "name": "UPC",
+      "group": "Lysophosphatidylcholines",
+      "family": "Phospholipids",
+      "subfamily": "Lysophosphatidylcholines",
+      "area_nm2": 0.6843334,
+      "tails": "22:6",
+      "image": "membrane-assets/upc.svg",
+      "sha256": "66ba1008b0319c49bf1c150ee1a5311ccd08c8c6cb751318053cb04739769f9e"
+    },
+    {
       "id": "DAPA",
       "name": "DAPA",
       "group": "PUFA (polyunsaturated fatty acid) Esterified Lipids",
@@ -1169,6 +1213,17 @@
       "sha256": "08b0f57836ad7d1ca34f542bda05d5eb723c917edb05db430a42ca3a0a847919"
     },
     {
+      "id": "PE2PC",
+      "name": "PE2PC",
+      "group": "PC",
+      "family": "Phospholipids",
+      "subfamily": "PC",
+      "area_nm2": 0.5729931,
+      "tails": "16:0 / 20:2",
+      "image": "membrane-assets/pe2pc.svg",
+      "sha256": "39ab3d232910b594440dbf3de71c31eb837424e47704b4b33be3f146ef39ae42"
+    },
+    {
       "id": "PEPC",
       "name": "PEPC",
       "group": "PC (phosphatidylcholine) Lipids",
@@ -1541,6 +1596,17 @@
       "tails": "18:0 / 18:0",
       "image": "membrane-assets/dspe.svg",
       "sha256": "73a247d863f8b36c81f718ab674e343d133462803374892b3c5aed8d8034200b"
+    },
+    {
+      "id": "DUPE",
+      "name": "DUPE",
+      "group": "PE",
+      "family": "Phospholipids",
+      "subfamily": "PE",
+      "area_nm2": 0.7342817,
+      "tails": "22:6 / 22:6",
+      "image": "membrane-assets/dupe.svg",
+      "sha256": "97933f48ec3a4e4b173b29837c05299cb0884b9b342451f536cee85c223bdd0b"
     },
     {
       "id": "DYPE",
@@ -1917,6 +1983,17 @@
       "sha256": "9707cea4ba72b1998ce14c66f03ec831183c624c4c79606c0218a4e10577cb3b"
     },
     {
+      "id": "OAPE",
+      "name": "OAPE",
+      "group": "PUFA (polyunsaturated fatty acid) Esterified Lipids",
+      "family": "Phospholipids",
+      "subfamily": "PE",
+      "area_nm2": 0.67,
+      "tails": "18:1 / 20:4",
+      "image": "membrane-assets/oape.svg",
+      "sha256": "9f3b25433412d4a7aaa3de6e7ad5c3ad2da8cbdfea491e58b9a5f950ee64ffb1"
+    },
+    {
       "id": "OEPE",
       "name": "OEPE",
       "group": "PE (phosphatidylethanolamine) Lipids",
@@ -1959,6 +2036,17 @@
       "tails": "16:0 / 20:4",
       "image": "membrane-assets/pape.svg",
       "sha256": "e3bb4fd2d82411fb70a16684b5f2d54a8073ac1f03626e606b11fd1de119ac01"
+    },
+    {
+      "id": "PDPE",
+      "name": "PDPE",
+      "group": "PE",
+      "family": "Phospholipids",
+      "subfamily": "PE",
+      "area_nm2": 0.57029,
+      "tails": "16:0 / 22:6",
+      "image": "membrane-assets/pdpe.svg",
+      "sha256": "b2d21add97bf4d039b54b9b013e09ce0a6b5fb438b734359fad20f71e6c7925f"
     },
     {
       "id": "PEPE",
@@ -2016,6 +2104,17 @@
       "sha256": "16327e1ec06bef01fd917427978beed266418a1d984d041d3c0bdc40bf15a829"
     },
     {
+      "id": "PLQS",
+      "name": "PLQS",
+      "group": "PE",
+      "family": "Phospholipids",
+      "subfamily": "PE",
+      "area_nm2": 0.52475,
+      "tails": "P-18:0 / 22:4",
+      "image": "membrane-assets/plqs.svg",
+      "sha256": "78e5d4e5ee5735c205ecb50accb4e6e46328c86acdb7c7ee3c433711c059dd79"
+    },
+    {
       "id": "PMPE",
       "name": "PMPE",
       "group": "Bacterial Lipids",
@@ -2058,6 +2157,17 @@
       "tails": "16:0 / 16:1",
       "image": "membrane-assets/pppe.svg",
       "sha256": "e09bcca0f3509fca86dd72ef63f025dad049850fdf2373f7f99025ff6738f6ed"
+    },
+    {
+      "id": "PQPE",
+      "name": "PQPE",
+      "group": "PE",
+      "family": "Phospholipids",
+      "subfamily": "PE",
+      "area_nm2": 0.5653316,
+      "tails": "16:0 / 20:3",
+      "image": "membrane-assets/pqpe.svg",
+      "sha256": "dea43d108bb6746d0ecd844cd5daff21dbadc13c23fab8782481a393753ebba7"
     },
     {
       "id": "PSPE",
@@ -2874,6 +2984,17 @@
       "sha256": "8922b7a806f6e10c8a27729020dbaad5489ac67d69c0802f4df56571cbe00065"
     },
     {
+      "id": "POPI2C",
+      "name": "POPI2C",
+      "group": "PI (phosphatidylinositol) Lipids",
+      "family": "Phospholipids",
+      "subfamily": "PI",
+      "area_nm2": 0.674,
+      "tails": "16:0 / 18:1",
+      "image": "membrane-assets/popi2c.svg",
+      "sha256": "0d5a004fd70d3bf450c8d864092a429226e26a7c43de5b1f84fe6f42669d4bc0"
+    },
+    {
       "id": "POPI33",
       "name": "POPI33",
       "group": "PI (phosphatidylinositol) Lipids",
@@ -3215,6 +3336,17 @@
       "sha256": "931869337f2fdcaa42f987fb3ff054611be75dcf53145c366599cdbbc7f43386"
     },
     {
+      "id": "DUPS",
+      "name": "DUPS",
+      "group": "PS",
+      "family": "Phospholipids",
+      "subfamily": "PS",
+      "area_nm2": 0.7517094,
+      "tails": "22:6 / 22:6",
+      "image": "membrane-assets/dups.svg",
+      "sha256": "0d74efa2643444742a6bfa224eb29306b6a08dfb71a4f77422dcd467439fc57c"
+    },
+    {
       "id": "DYPS",
       "name": "DYPS",
       "group": "PS (phosphatidylserine) Lipids",
@@ -3312,6 +3444,17 @@
       "tails": "16:0 / 18:1",
       "image": "membrane-assets/pops.svg",
       "sha256": "ec3b69fd0e9c1a90574475928eaa7753ee7b86c68cc7b30bbfb2b53299759b14"
+    },
+    {
+      "id": "PQPS",
+      "name": "PQPS",
+      "group": "PS",
+      "family": "Phospholipids",
+      "subfamily": "PS",
+      "area_nm2": 0.6117408,
+      "tails": "16:0 / 20:3",
+      "image": "membrane-assets/pqps.svg",
+      "sha256": "877cc36e3f5ee4c0e00048aa00e4943bcfd454a945397ad3d60f91c54591c5ac"
     },
     {
       "id": "PSPS",
@@ -7466,6 +7609,116 @@
       "sha256": "88f911bce2fe12ec8172d73134eb881dcb92c0037768d4f4cae828074e1c8e24"
     },
     {
+      "id": "DXCE",
+      "name": "DXCE",
+      "group": "Ceramides",
+      "family": "Sphingolipids",
+      "subfamily": "Ceramides",
+      "area_nm2": 0.4375021,
+      "tails": "d24:1 / 24:0",
+      "image": "membrane-assets/dxce.svg",
+      "sha256": "3c8837dfaebd33c0a65010097a41a09e6552b4d6c60d388251160f6111b868e9"
+    },
+    {
+      "id": "XNCE",
+      "name": "XNCE",
+      "group": "Ceramides",
+      "family": "Sphingolipids",
+      "subfamily": "Ceramides",
+      "area_nm2": 0.5211238,
+      "tails": "d24:1 / 24:1",
+      "image": "membrane-assets/xnce.svg",
+      "sha256": "7056dbab6fc028ce0e4f06d79f039c5c0f72e440087e30f5459c2ffd8032ae27"
+    },
+    {
+      "id": "DPG1",
+      "name": "DPG1",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5614999,
+      "tails": "d18:1 / 16:0",
+      "image": "membrane-assets/dpg1.svg",
+      "sha256": "7386a9ab52a10e025ac4f0fff958ece6428d4dd1642685f8eea29a4f047edb70"
+    },
+    {
+      "id": "DPG3",
+      "name": "DPG3",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5234454,
+      "tails": "d18:1 / 16:0",
+      "image": "membrane-assets/dpg3.svg",
+      "sha256": "434992b910d962d92b835a25485826ff5f6bba69a61fdafece28ee3eb05b1d25"
+    },
+    {
+      "id": "DXG1",
+      "name": "DXG1",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5361794,
+      "tails": "d24:1 / 24:0",
+      "image": "membrane-assets/dxg1.svg",
+      "sha256": "dcea01d593bc9350cda1e83a4ee7a68ff4e3a85c38dc5a1a5b9487623df6d5b7"
+    },
+    {
+      "id": "DXG3",
+      "name": "DXG3",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5224037,
+      "tails": "d24:1 / 24:0",
+      "image": "membrane-assets/dxg3.svg",
+      "sha256": "28860c60269eb4c7ad4f43409f27faf707a0115ef31346a2c38679876cc96b84"
+    },
+    {
+      "id": "PNG1",
+      "name": "PNG1",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5194761,
+      "tails": "d18:1 / 24:1",
+      "image": "membrane-assets/png1.svg",
+      "sha256": "023c157c1a2bb9f13cb946b2f95e573ddd451ad99c41412896addb2763e59158"
+    },
+    {
+      "id": "PNG3",
+      "name": "PNG3",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5348301,
+      "tails": "d18:1 / 24:1",
+      "image": "membrane-assets/png3.svg",
+      "sha256": "e049d70dab66522cc9b0aa0801dc3cac62dc87973667c2ada0c91c3fb5261eef"
+    },
+    {
+      "id": "XNG1",
+      "name": "XNG1",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.5752593,
+      "tails": "d24:1 / 24:1",
+      "image": "membrane-assets/xng1.svg",
+      "sha256": "99023176d16bb6b69db41f571bff23ad00f7a913e36b42ec5f3120684164cdb3"
+    },
+    {
+      "id": "XNG3",
+      "name": "XNG3",
+      "group": "Gangliosides",
+      "family": "Sphingolipids",
+      "subfamily": "Gangliosides",
+      "area_nm2": 0.517234,
+      "tails": "d24:1 / 24:1",
+      "image": "membrane-assets/xng3.svg",
+      "sha256": "4f7583e4bc1ffc36b2b6093b2d65b1a1db6e9a0ccbba2861f117bd8ac0353ac8"
+    },
+    {
       "id": "23SM",
       "name": "23SM",
       "group": "SM (sphingo) and Ceramide Lipids",
@@ -7488,6 +7741,17 @@
       "sha256": "5978cc7a262326845ea73b4c8a107555ae21e74cead37e1908769fa11c7ab032"
     },
     {
+      "id": "BNSM",
+      "name": "BNSM",
+      "group": "Sphingomyelins",
+      "family": "Sphingolipids",
+      "subfamily": "Sphingomyelins",
+      "area_nm2": 0.5323607,
+      "tails": "d22:1 / 24:1",
+      "image": "membrane-assets/bnsm.svg",
+      "sha256": "d3d6123d532e9bfd4587777f52d1a401669c607e448e19c001ed9715b4f69d95"
+    },
+    {
       "id": "BSM",
       "name": "BSM",
       "group": "SM (sphingo) and Ceramide Lipids",
@@ -7499,6 +7763,17 @@
       "sha256": "3fd5796aa5a34aed9a7b3d1944fbabcf476d6adc5c8abe6d172fe2c063852fff"
     },
     {
+      "id": "DBSM",
+      "name": "DBSM",
+      "group": "Sphingomyelins",
+      "family": "Sphingolipids",
+      "subfamily": "Sphingomyelins",
+      "area_nm2": 0.5383691,
+      "tails": "d22:1 / 22:0",
+      "image": "membrane-assets/dbsm.svg",
+      "sha256": "4e3b12cdcdd7a5173d17b7686086f4bc19aef9b6269864572e83d6d8cc9c6a53"
+    },
+    {
       "id": "DSM",
       "name": "DSM",
       "group": "SM (sphingo) and Ceramide Lipids",
@@ -7508,6 +7783,17 @@
       "tails": "18:0 / 24:0",
       "image": "membrane-assets/dsm.svg",
       "sha256": "e2b5e4baeea0d0e9c332d616eab89f497b915b2c81a0aeb5295269297af88ed9"
+    },
+    {
+      "id": "DXSM",
+      "name": "DXSM",
+      "group": "Sphingomyelins",
+      "family": "Sphingolipids",
+      "subfamily": "Sphingomyelins",
+      "area_nm2": 0.5382075,
+      "tails": "d24:1 / 24:0",
+      "image": "membrane-assets/dxsm.svg",
+      "sha256": "572f81df3f5d31099eb377a413b851acd18bc5f48a8a132ba000a4b7bc5bac6b"
     },
     {
       "id": "LSM",
@@ -7543,6 +7829,17 @@
       "sha256": "cde277861eaac4f9585d596d1774cb7d43249fa0e266a99f3c7037da314745fd"
     },
     {
+      "id": "PGSM",
+      "name": "PGSM",
+      "group": "Sphingomyelins",
+      "family": "Sphingolipids",
+      "subfamily": "Sphingomyelins",
+      "area_nm2": 0.5474694,
+      "tails": "d18:1 / 20:1",
+      "image": "membrane-assets/pgsm.svg",
+      "sha256": "95ccc350d54a934b812498421c6991a80f80d952d32fb705305d8275b21ea98d"
+    },
+    {
       "id": "PSM",
       "name": "PSM",
       "group": "SM (sphingo) and Ceramide Lipids",
@@ -7574,6 +7871,17 @@
       "tails": "18:0 / 22:0",
       "image": "membrane-assets/tsm.svg",
       "sha256": "c26e47a96aec6e529655657d944cd3cd691d0a50cea1f2a0173e277a9d652483"
+    },
+    {
+      "id": "XNSM",
+      "name": "XNSM",
+      "group": "Sphingomyelins",
+      "family": "Sphingolipids",
+      "subfamily": "Sphingomyelins",
+      "area_nm2": 0.539511,
+      "tails": "d24:1 / 24:1",
+      "image": "membrane-assets/xnsm.svg",
+      "sha256": "4216700ac931b01bde2dfe4bf03e005188eddd7a912988b25775c2e7a7b3135d"
     },
     {
       "id": "PGCAMP",

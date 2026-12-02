@@ -173,6 +173,15 @@ async function main() {
         await folderPage.locator('#load-project-file').setInputFiles(multi);
         await folderPage.getByLabel('Project file').selectOption('ligands.toml');
         await folderPage.getByText('Loaded ligands.toml.').waitFor();
+        for (const [name, count, species] of [
+            ['marrink-plasma-membrane', 19239, 63], ['levental-cyto-plus', 3140, 12],
+        ]) {
+            const filename = name + '.toml';
+            const declaration = await fs.readFile(path.join(__dirname, '../examples', filename), 'utf8');
+            await folderPage.locator('#load-project-file').setInputFiles(await folder(name, file(filename, declaration)));
+            await folderPage.getByText('Imported the ' + count + '-lipid composition', {exact:false}).waitFor();
+            assert.equal(await folderPage.locator('input[aria-label$="inner mole percentage"]').count(), species);
+        }
         const nested = await folder('nested', file('input/recipe.toml', project.buffer), file('input/batch.sdf', batch.buffer));
         await folderPage.locator('#load-project-file').setInputFiles(nested);
         await folderPage.getByText('Loaded input/recipe.toml.').waitFor();

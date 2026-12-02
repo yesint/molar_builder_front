@@ -285,6 +285,117 @@ fn parse(text: &str) -> Result<Project, String> {
     Ok(p)
 }
 
+/// Import a CLI count declaration as an editable composition for the web cell.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CountDeclaration {
+    membrane: CountMembrane,
+    solvation: Option<CountSolvation>,
+    #[serde(rename = "builder")]
+    _builder: Option<toml::Table>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CountMembrane {
+    geometry: String,
+    lipid_count: String,
+    lipids: BTreeMap<String, CountRow>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CountRow {
+    upper: u32,
+    lower: u32,
+    area: Option<f64>,
+    #[serde(rename = "anchor_z")]
+    _anchor_z: Option<f64>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CountSolvation {
+    waters_per_lipid: Option<f64>,
+    salt: Option<(String, f64)>,
+    neutralize: Option<bool>,
+}
+
+fn import_counts(text: &str, catalogue: &[Lipid]) -> Result<(Project, String), String> {
+    let source: CountDeclaration = toml::from_str(text).map_err(|e| e.message().to_owned())?;
+    if source.membrane.lipid_count != "Number"
+        || !["Square", "Hexagonal"].contains(&source.membrane.geometry.as_str())
+    {
+        return Err("The web composition import needs a membrane declaration with lipid_count = \"Number\".".into());
+    }
+    let mut surface = 0.;
+    let mut rows = Vec::new();
+    let mut total = 0_u64;
+    for (id, lipid) in source.membrane.lipids {
+        let entry = catalogue
+            .iter()
+            .find(|l| l.id == id)
+            .ok_or_else(|| format!("Unknown lipid {id}."))?;
+        let area = lipid.area.unwrap_or(entry.area_nm2);
+        if !area.is_finite() || area <= 0. {
+            return Err(format!("Invalid area for {id}."));
+        }
+        let count = u64::from(lipid.upper) + u64::from(lipid.lower);
+        total += count;
+        surface += count as f64 * area * 0.5;
+        rows.push(Row {
+            id,
+            lower: f64::from(lipid.lower),
+            upper: f64::from(lipid.upper),
+        });
+    }
+    let size = ((surface / 120_f64.to_radians().sin()).sqrt() * 10.).round() / 10.;
+    let size = size.clamp(3., 12.);
+    let weights = Membrane {
+        rows,
+        size_nm: size,
+        margin_nm: 0.,
+        per_leaflet: false,
+        balancing_lipid: None,
+    }
+    .normalized(catalogue)?;
+    let solvent = source.solvation;
+    let salt = solvent.as_ref().and_then(|s| s.salt.as_ref());
+    let message = format!(
+        "Imported the {total}-lipid composition into a {size:.1} nm hexagonal web cell. Review the estimated counts on the Membrane page. Run the TOML locally for the original counts, geometry and packing settings."
+    );
+    Ok((
+        Project {
+            format_version: 3,
+            token: String::new(),
+            components: Inputs::default(),
+            protein: None,
+            membrane: Some(Composition {
+                lipid_weights: weights,
+                normalization: "total".into(),
+                size_nm: size,
+                xy_margin_nm: 0.,
+                balancing_lipid: None,
+            }),
+            assembly: Assembly {
+                add_solvent: solvent.is_some(),
+                waters_per_lipid: solvent.as_ref().and_then(|s| s.waters_per_lipid),
+                water_clearance_nm: None,
+                salt: salt.map(|s| s.0.clone()),
+                concentration_molar: salt.map(|s| s.1),
+                neutralize: solvent.as_ref().and_then(|s| s.neutralize),
+            },
+            workspace: Some(WorkspaceState {
+                page: "membrane".into(),
+                confirmed: [true, false, false, false, false, false],
+                retained_protein: false,
+                active_ligand: 0,
+                files: vec![],
+                disabled_membrane: None,
+                disabled_solvent: None,
+            }),
+        },
+        message,
+    ))
+}
+
 type LocalFiles = BTreeMap<String, web_sys::File>;
 
 struct Pending {
@@ -568,12 +679,20 @@ async fn load_project(
     ui: Ui,
     document: String,
     directory: &ProjectDirectory,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let doc = directory
         .file(&document)
         .await?
         .ok_or("Project TOML is missing.")?;
-    let project = parse(&read_text(&doc).await?)?;
+    let text = read_text(&doc).await?;
+    let header: toml::Table =
+        toml::from_str(&text).map_err(|e: toml::de::Error| e.message().to_owned())?;
+    let (project, message) =
+        if header.get("format_version").is_none() && header.contains_key("membrane") {
+            ui.catalog.with_untracked(|c| import_counts(&text, c))?
+        } else {
+            (parse(&text)?, format!("Loaded {document}."))
+        };
     let references: BTreeSet<_> = project
         .components
         .selections
@@ -612,7 +731,8 @@ async fn load_project(
         files,
     }
     .restore(ui)
-    .await
+    .await?;
+    Ok(message)
 }
 
 #[component]
@@ -634,9 +754,9 @@ pub(super) fn ProjectFiles(ui: Ui) -> impl IntoView {
         ui.task(async move {
             let files = directory.get_value();
             match load_project(ui, path.clone(), &files).await {
-                Ok(()) => {
+                Ok(status) => {
                     failed.set(false);
-                    message.set(format!("Loaded {path}."));
+                    message.set(status);
                 }
                 Err(e) => {
                     failed.set(true);

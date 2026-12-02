@@ -13,12 +13,10 @@
 # the box matches the CG patch area. These are geometric, single-frame estimates.
 # https://cgmartini.nl/docs/downloads/example-applications/lipid-membranes.html
 # Gangliosides use CHARMM36 ceramide and carbohydrate patches. Their headgroup
-# coordinates come from https://zenodo.org/records/17312619. The local library
+# coordinates come from https://zenodo.org/records/17312619. The conformer database
 # also contains the added tail combinations and the PI(3,4)P2 template.
 # Atomistic PIP2 and PIP3 contain one protonated ring phosphate (-4 and -6 e).
-#
-# To reproduce the atomistic build, supply a conformer library for all 63 species
-# with --library. The benchmark used 38 stock and 25 additional conformer sets.
+# Run the full model locally: bilayer-builder run marrink-plasma-membrane.toml --run-dir marrink-plasma-membrane-build
 
 [membrane]
 geometry = "Square"
