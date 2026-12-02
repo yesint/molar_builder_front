@@ -298,16 +298,28 @@ pub fn Builder() -> impl IntoView {
                 ui.error(Page::Submit).set(e);
             }
         }
-        match gloo_net::http::Request::get("./membrane-assets/catalog.json")
-            .send()
-            .await
-        {
-            Ok(r) => match r.json::<Catalogue>().await {
-                Ok(c) => ui.catalog.set(c.lipids),
-                Err(e) => ui.error(Page::Membrane).set(e.to_string()),
-            },
-            Err(e) => ui.error(Page::Membrane).set(e.to_string()),
+        if let Err(e) = load_catalog(ui).await {
+            ui.error(Page::Membrane).set(e);
         }
     });
     view! { <Workspace ui standby /> }
+}
+
+async fn load_catalog(ui: Ui) -> Result<(), String> {
+    if ui.catalog.with_untracked(|c| !c.is_empty()) {
+        return Ok(());
+    }
+    let response = gloo_net::http::Request::get("./membrane-assets/catalog.json")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !response.ok() {
+        return Err(format!(
+            "Could not load the lipid catalog (HTTP {}).",
+            response.status()
+        ));
+    }
+    let catalog: Catalogue = response.json().await.map_err(|e| e.to_string())?;
+    ui.catalog.set(catalog.lipids);
+    Ok(())
 }

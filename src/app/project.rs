@@ -687,6 +687,9 @@ async fn load_project(
     let text = read_text(&doc).await?;
     let header: toml::Table =
         toml::from_str(&text).map_err(|e: toml::de::Error| e.message().to_owned())?;
+    if header.contains_key("membrane") {
+        load_catalog(ui).await?;
+    }
     let (project, message) =
         if header.get("format_version").is_none() && header.contains_key("membrane") {
             ui.catalog.with_untracked(|c| import_counts(&text, c))?
