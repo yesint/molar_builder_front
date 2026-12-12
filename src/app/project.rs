@@ -17,6 +17,7 @@ struct Project {
 }
 
 #[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Inputs {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     selections: Vec<FileSelection>,
@@ -49,7 +50,6 @@ enum EditContent {
 
 #[derive(Serialize, Deserialize)]
 struct Composition {
-    #[serde(alias = "lipids")]
     lipid_weights: Vec<Row>,
     normalization: String,
     size_nm: f64,
@@ -215,76 +215,6 @@ async fn read_text(file: &web_sys::File) -> Result<String, String> {
         .ok_or_else(|| format!("Could not read {}.", file.name()))
 }
 
-// Import the older explicit component paths as selections on their original files.
-fn parse(text: &str) -> Result<Project, String> {
-    let doc: toml::Table =
-        toml::from_str(text).map_err(|e: toml::de::Error| e.message().to_owned())?;
-    let mut p: Project = toml::Value::Table(doc.clone())
-        .try_into()
-        .map_err(|e: toml::de::Error| e.message().to_owned())?;
-    match p.format_version {
-        3 => return Ok(p),
-        1 | 2 => (),
-        v => return Err(format!("Unsupported project format {v}.")),
-    }
-    let mut add = |file: &str, protein: &str, ligand: &str| {
-        p.components.selections.push(FileSelection {
-            file: file.into(),
-            models: vec![1],
-            protein_selection: protein.into(),
-            ligand_selection: ligand.into(),
-        })
-    };
-    let c = doc.get("components");
-    let string = |key: &str| c.and_then(|c| c.get(key)).and_then(|v| v.as_str());
-    let old_protein = doc
-        .get("protein")
-        .and_then(|v| v.get("structure"))
-        .and_then(|v| v.as_str());
-    if let Some(file) = string("source_structure") {
-        let ids = c
-            .and_then(|v| v.get("ligands"))
-            .and_then(|v| v.as_array())
-            .into_iter()
-            .flatten()
-            .filter_map(|v| v.get("resindex")?.as_integer())
-            .map(|i| i.to_string())
-            .collect::<Vec<_>>();
-        let sel = if ids.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "({}) and (resindex {})",
-                string("ligand_selection").unwrap_or("all"),
-                ids.join(" ")
-            )
-        };
-        add(file, string("protein_selection").unwrap_or(""), &sel);
-    }
-    if let Some(file) = string("protein") {
-        add(file, "all", "");
-    }
-    if let Some(file) = string("structure").or(old_protein) {
-        add(file, "protein", "");
-    }
-    if let Some(items) = c
-        .and_then(|v| v.get("ligands"))
-        .or(doc.get("ligands"))
-        .and_then(|v| v.as_array())
-    {
-        for item in items {
-            if let Some(file) = item.as_str().or_else(|| {
-                ["residue_file", "file", "cif"]
-                    .iter()
-                    .find_map(|k| item.get(*k)?.as_str())
-            }) {
-                add(file, "", "all");
-            }
-        }
-    }
-    Ok(p)
-}
-
 /// Import a CLI count declaration as an editable composition for the web cell.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -318,8 +248,10 @@ struct CountSolvation {
     neutralize: Option<bool>,
 }
 
-fn import_counts(text: &str, catalogue: &[Lipid]) -> Result<(Project, String), String> {
-    let source: CountDeclaration = toml::from_str(text).map_err(|e| e.message().to_owned())?;
+fn import_counts(document: toml::Value, catalogue: &[Lipid]) -> Result<(Project, String), String> {
+    let source: CountDeclaration = document
+        .try_into()
+        .map_err(|e: toml::de::Error| e.message().to_owned())?;
     if source.membrane.lipid_count != "Number"
         || !["Square", "Hexagonal"].contains(&source.membrane.geometry.as_str())
     {
@@ -685,18 +617,26 @@ async fn load_project(
         .await?
         .ok_or("Project TOML is missing.")?;
     let text = read_text(&doc).await?;
-    let header: toml::Table =
+    let contents: toml::Value =
         toml::from_str(&text).map_err(|e: toml::de::Error| e.message().to_owned())?;
-    if header.contains_key("membrane") {
-        load_catalog(ui).await?;
-    }
-    let (project, warning) =
-        if header.get("format_version").is_none() && header.contains_key("membrane") {
-            let (project, warning) = ui.catalog.with_untracked(|c| import_counts(&text, c))?;
+    let has_membrane = contents.get("membrane").is_some();
+    let (project, warning) = match contents.get("format_version") {
+        Some(version) if version.as_integer() == Some(3) => {
+            let project: Project = contents
+                .try_into()
+                .map_err(|e: toml::de::Error| e.message().to_owned())?;
+            if has_membrane {
+                load_catalog(ui).await?;
+            }
+            (project, None)
+        }
+        None if has_membrane => {
+            load_catalog(ui).await?;
+            let (project, warning) = ui.catalog.with_untracked(|c| import_counts(contents, c))?;
             (project, Some(warning))
-        } else {
-            (parse(&text)?, None)
-        };
+        }
+        _ => return Err("Expected format_version = 3.".into()),
+    };
     let references: BTreeSet<_> = project
         .components
         .selections

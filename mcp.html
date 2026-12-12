@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Install MolAR Builder MCP for Codex, Claude Code, VS Code or Cursor. Prepare GROMACS systems from TOML projects with proteins, ligands, glycans and lipid membranes.">
+<title>AI integration · MolAR Builder</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f8f7;color:#23302e;font:16px/1.6 system-ui,sans-serif}
+main{max-width:850px;margin:auto;padding:28px 20px 60px}
+nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{justify-content:space-between;border-bottom:1px solid #c8d6cf;padding-bottom:16px}
+a{color:#205947;text-underline-offset:3px}
+nav a:first-child{font-weight:700;text-decoration:none}
+h1,h2{line-height:1.2;letter-spacing:-.03em}
+h1{font-size:clamp(2rem,6vw,2.7rem);margin:32px 0 12px}
+h2{font-size:1.25rem;margin:0 0 12px}
+p{margin:10px 0 15px}
+section{margin:20px 0;background:white;border:1px solid #d5dcd9;border-radius:7px;padding:clamp(16px,4vw,25px)}
+.button,button{background:#275c50;color:white;font:600 .94rem system-ui;cursor:pointer;text-decoration:none;border:1px solid #275c50;border-radius:4px;padding:10px 16px}
+.button:hover,button:hover{background:#194739;color:white}
+button{color:#275c50;background:white;padding:5px 10px}
+.command{display:flex;align-items:center;gap:12px;justify-content:space-between;background:#eff4f1;border-radius:4px;padding:12px;margin:6px 0 16px}
+code{font: .92em/1.55 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+blockquote{border-left:3px solid #6b9684;margin:0;padding:8px 16px;background:#eff4f1}
+details{margin-top:15px}
+summary{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid #438cbe;outline-offset:3px}
+footer{font-size:.92rem;color:#52615c}
+</style>
+</head>
+<body>
+<main>
+<nav><a href="/">← MolAR Builder</a><div class="row"><a href="/credits">Credits</a><a href="https://github.com/yesint/molar_builder_mcp">GitHub</a></div></nav>
+<h1>AI integration</h1>
+<p>Use MolAR Builder from your AI assistant to prepare proteins, ligands and lipid membranes for GROMACS. The Model Context Protocol (MCP) server runs on your computer. It can search the lipid catalog and help you write a project file offline.</p>
+<section>
+<h2>1. Connect your assistant</h2>
+<p>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a> first. It provides <code>uvx</code>, which downloads MolAR Builder MCP and manages its Python dependencies. Choose your editor or run one command from your project directory.</p>
+<div class="row"><a id="vscode" class="button">Install in VS Code</a><a id="cursor" class="button">Install in Cursor</a></div>
+<p><strong>Codex</strong></p>
+<div class="command"><code>codex mcp add molar-builder -- uvx molar-builder-mcp</code></div>
+<strong>Claude Code</strong>
+<div class="command"><code>claude mcp add molar-builder -- uvx molar-builder-mcp</code></div>
+<details><summary>Other clients and project folders</summary>
+<p>Configure a local stdio server with this launch command. Set <code>MOLAR_PROJECT_ROOT</code> to the absolute path of your project folder if the client starts in a different directory. Allow up to 30 minutes per build in the tool timeout settings.</p>
+<div class="command"><code>uvx molar-builder-mcp</code></div>
+<a href="https://github.com/yesint/molar_builder_mcp#installation">See the configuration examples</a></details>
+</section>
+<section>
+<h2>2. Try a free query</h2>
+<p>Restart your assistant if needed. You can explore the guides, examples and all 730 lipid records without purchasing credits.</p>
+<blockquote>Use MolAR Builder to compare POPC and POPE. Show me their tails and areas per molecule, then draft a 6 nm bilayer project with equal amounts of both lipids. Do not submit the build.</blockquote>
+</section>
+<section>
+<h2>3. Build a system</h2>
+<p>Save a version 3 TOML project with its molecular inputs. <a href="/credits">Purchase a credit token</a> separately and set <code>token</code> at the top of the file. Each successful build costs one credit (USD 0.50). The service refunds failed computations.</p>
+<p>When you request a build, the MCP sends the project and its referenced files to the MolAR Builder cloud service. It saves the verified ZIP alongside your TOML file.</p>
+<blockquote>Submit study.toml with MolAR Builder. Tell me where you saved the ZIP and report any minimization warning.</blockquote>
+<p><a href="https://github.com/yesint/molar_builder_mcp/tree/main/examples">Browse five example projects</a> · <a href="https://github.com/yesint/molar_builder_mcp/tree/main/guide">Read the TOML reference</a></p>
+<details><summary>Run without an AI assistant</summary><p>Run the command below in the project directory.</p>
+<div class="command"><code>uvx --from molar-builder-mcp molar-builder study.toml</code></div></details>
+</section>
+<footer>MolAR Builder is in public beta. Submitted data is used for debugging and may also be used to train AI models. Review the <a href="/credits">service terms</a> before submitting a project.</footer>
+</main>
+<script>
+const name = 'molar-builder';
+const config = {command:'uvx',args:['molar-builder-mcp']};
+document.getElementById('vscode').href = 'vscode:mcp/install?' + encodeURIComponent(JSON.stringify({name,...config}));
+document.getElementById('cursor').href = 'cursor://anysphere.cursor-deeplink/mcp/install?name=' + name + '&config=' + encodeURIComponent(btoa(JSON.stringify(config)));
+for (const el of document.querySelectorAll('.command')) {
+    const button = document.createElement('button');
+    button.textContent = 'Copy';
+    button.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(el.querySelector('code').textContent);
+            button.textContent = 'Copied';
+        } catch {
+            window.getSelection().selectAllChildren(el.querySelector('code'));
+            button.textContent = 'Selected';
+        }
+        setTimeout(() => {button.textContent = 'Copy'}, 1800);
+    };
+    el.append(button);
+}
+</script>
+</body>
+</html>

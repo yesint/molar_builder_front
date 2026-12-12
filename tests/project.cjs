@@ -39,7 +39,7 @@ ligand_selection="all"
 [assembly]
 add_solvent=false
 `);
-const membrane = file('membrane.toml', `format_version=2
+const membrane = file('membrane.toml', `format_version=3
 [membrane]
 lipid_weights=[{id="POPC", lower=35, upper=65}]
 normalization="total"
@@ -92,6 +92,11 @@ async function main() {
         assert.deepEqual(await page.locator('.project-heading button:visible').evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))), ['Load project', 'Save project']);
         const load = page.locator('#load-project-file');
         const status = page.locator('.project-file-status');
+        for (const version of [1, 2]) {
+            const old = file('old.toml', membrane.buffer.toString().replace('format_version=3', 'format_version='+version));
+            await load.setInputFiles(await folder('old'+version, old));
+            await status.getByText('Expected format_version = 3.').waitFor();
+        }
         await load.setInputFiles(await folder('membrane', membrane));
         await status.getByText('Loaded membrane.toml.').waitFor();
         await page.locator('[data-page=membrane]').click();
@@ -106,6 +111,7 @@ async function main() {
         await page.getByRole('button',{name:'Save project'}).click();
         const saved = await saving;
         const text = await fs.readFile(await saved.path(),'utf8');
+        assert.match(text,/^format_version = 3$/m);
         assert.match(text,/concentration_molar = 0\.31/);
         await page.locator('#salt-concentration').fill('0.5');
         await load.setInputFiles(await folder('saved', file('saved.toml', text)));

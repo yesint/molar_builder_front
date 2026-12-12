@@ -7,3 +7,5 @@ You can mutate proteins, add post-translational modifications, parameterize liga
 A nominal fee of USD 0.50 per build deters spam and helps cover server costs.
 
 [Open MolAR Builder](https://yesint.github.io/molar_builder_front/)
+
+To prepare systems from an AI assistant or the command line, [install MolAR Builder MCP](https://molar-builder-rust-production-439771002960.europe-west1.run.app/mcp). The [client repository](https://github.com/yesint/molar_builder_mcp) includes the TOML reference, example projects and HTTP API.
