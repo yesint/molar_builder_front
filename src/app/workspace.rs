@@ -285,7 +285,9 @@ fn Navigation(ui: Ui) -> impl IntoView {
                 </a>
             </h2>
             <h2 class="mode-heading">
-                <a href="/mcp" target="_blank" rel="noopener">"AI integration"</a>
+                <a href="/mcp" target="_blank" rel="noopener">
+                    "AI integration"
+                </a>
             </h2>
         </aside>
     }
