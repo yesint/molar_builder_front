@@ -299,7 +299,9 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
             .map_or(0, |cents| (1000 - cents) / 50)
     });
     let unavailable = move || page.busy.get() || page.pending.with(Option::is_some);
+    let balance_error = RwSignal::new(String::new());
     let check = move |_| {
+        balance_error.set(String::new());
         let token = page.token.get_untracked();
         page.balance.set(None);
         top_up.set(1);
@@ -308,9 +310,10 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
             struct Balance {
                 cents: Option<i64>,
             }
-            let result: Balance =
-                api::post("/api/credits/balance", &json!({"token":token.trim()}), None).await?;
-            page.balance.set(Some(result.cents));
+            match api::balance::<Balance>(token.trim()).await {
+                Ok(result) => page.balance.set(Some(result.cents)),
+                Err(error) => balance_error.set(error),
+            }
             Ok(())
         });
     };
@@ -457,6 +460,7 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                         spellcheck="false"
                         disabled=unavailable
                         on:input=move |ev| {
+                            balance_error.set(String::new());
                             page.token.set(event_target_value(&ev));
                             page.balance.set(None);
                         }
@@ -468,6 +472,9 @@ pub(super) fn Credits(ui: Ui) -> impl IntoView {
                 >
                     "Check"
                 </button>
+                <p role="alert" class="error" hidden=move || balance_error.with(String::is_empty)>
+                    {move || balance_error.get()}
+                </p>
                 {move || {
                     page.balance
                         .get()

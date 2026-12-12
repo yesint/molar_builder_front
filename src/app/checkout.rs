@@ -121,6 +121,9 @@ async fn run_submission(
             api::post_response("/api/build", &json!({"plan":plan,"token":token}), Some(&k))
                 .await
                 .map_err(|e| e.to_string())?;
+        if response.status() == 429 {
+            return Err(api::SERVER_BUSY.into());
+        }
         let body: Value = response
             .json()
             .await
@@ -434,8 +437,7 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
             let revision = token_revision.get_value();
             token_status.set("Checking token balance…".into());
             spawn_local(async move {
-                let result =
-                    api::post::<Value>("/api/credits/balance", &json!({"token":value}), None).await;
+                let result = api::balance::<Value>(&value).await;
                 if token_revision.get_value() == revision {
                     if result.is_ok() {
                         verified_token.set(Some(value));
@@ -454,6 +456,7 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
                         Err(error) if error == "Unknown credit token" => {
                             "This token was not found. Check the token and try again.".into()
                         }
+                        Err(error) if error == api::SERVER_BUSY => error,
                         Err(error) => format!("Could not check balance: {error}"),
                     };
                     token_status.set(message);
@@ -529,7 +532,13 @@ pub(super) fn SubmitPage(ui: Ui) -> impl IntoView {
         <div id="submission-fee" class="notice">
             <BetaTerms ui />
         </div>
-        <form class="actions submit-token-row" autocomplete="on" method="post" hidden=done on:submit=submit>
+        <form
+            class="actions submit-token-row"
+            autocomplete="on"
+            method="post"
+            hidden=done
+            on:submit=submit
+        >
             <label hidden=done>
                 "Token "
                 <input

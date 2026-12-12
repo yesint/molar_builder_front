@@ -1,6 +1,8 @@
 use gloo_net::http::{Request, Response};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
+pub const SERVER_BUSY: &str = "Server busy";
+
 pub fn url(path: &str) -> String {
     format!(
         "{}{path}",
@@ -11,6 +13,9 @@ pub fn url(path: &str) -> String {
 }
 async fn check(r: Result<Response, gloo_net::Error>) -> Result<Response, String> {
     let r = r.map_err(|e| e.to_string())?;
+    if r.status() == 429 {
+        return Err(SERVER_BUSY.into());
+    }
     if !r.ok() {
         let status = r.status();
         let msg = r.json::<Value>().await.unwrap_or_default();
@@ -34,6 +39,20 @@ pub async fn post<T: DeserializeOwned>(
     key: Option<&str>,
 ) -> Result<T, String> {
     check(post_response(path, body, key).await)
+        .await?
+        .json()
+        .await
+        .map_err(|e| e.to_string())
+}
+pub async fn balance<T: DeserializeOwned>(token: &str) -> Result<T, String> {
+    let path = "/api/credits/balance";
+    let body = serde_json::json!({"token": token});
+    let mut response = post_response(path, &body, None).await;
+    if response.as_ref().is_ok_and(|r| r.status() == 429) {
+        gloo_timers::future::TimeoutFuture::new(1000).await;
+        response = post_response(path, &body, None).await;
+    }
+    check(response)
         .await?
         .json()
         .await
