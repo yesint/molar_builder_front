@@ -35,7 +35,9 @@ const config = {command: 'uvx', args: ['molar-builder-mcp']};
             await row.getByText('Copied', {exact: true}).waitFor();
             assert.equal(await guide.evaluate(() => navigator.clipboard.readText()), await row.locator('code').textContent());
         }
-        console.log('Passed navigation, editor links, narrow and wide layouts, and all four copy buttons.');
+        await guide.getByRole('link', {name: 'service terms'}).click();
+        await guide.locator('#submission-fee').waitFor({state: 'visible'});
+        console.log('Passed navigation, editor links, narrow and wide layouts, copy buttons and the service terms link.');
     } finally {
         await browser.close();
     }
