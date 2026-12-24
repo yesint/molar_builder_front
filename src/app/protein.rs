@@ -801,7 +801,7 @@ fn GapWarning(ui: Ui) -> impl IntoView {
                     <option value="error" prop:selected=move || !repair()>"Stop on gaps"</option>
                 </select>
                 <p role="status">{move || if repair() {
-                    "During the build, we’ll try to fill each gap from AlphaFold DB and minimize the junctions. If any repair fails, the build will stop."
+                    "We’ll try to fill each gap from AlphaFold DB and minimize the junctions. If the file lacks a usable UniProt mapping, we’ll send the observed chain sequence to RCSB for matching. If any repair fails, the build will stop."
                 } else {
                     "The build cannot continue with these gaps. Choose AlphaFold DB or load a complete structure."
                 }}</p>
