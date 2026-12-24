@@ -134,6 +134,22 @@ impl Modification {
         ]
     }
 }
+#[derive(Clone, Copy, Default, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MissingResidues {
+    #[default]
+    Error,
+    AlphaFold,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ChainGap {
+    pub chain: char,
+    pub left: i32,
+    pub right: i32,
+    pub distance_nm: f64,
+}
+
 #[derive(Clone, Default, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Protein {
@@ -144,6 +160,7 @@ pub struct Protein {
     #[serde(serialize_with = "serialize_ptms")]
     pub ptms: Vec<Ptm>,
     pub ss_bonds: Vec<[usize; 2]>,
+    pub missing_residues: MissingResidues,
 }
 // Preserve the field order of earlier checkout payloads because their hash identifies a pending order.
 fn serialize_ptms<S: serde::Serializer>(ptms: &[Ptm], serializer: S) -> Result<S::Ok, S::Error> {
@@ -238,6 +255,8 @@ pub struct Disulfide {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ProteinInventory {
+    #[serde(default)]
+    pub gaps: Vec<ChainGap>,
     pub residues: Vec<Residue>,
     #[serde(default)]
     pub ptms: Vec<Residue>,

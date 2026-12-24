@@ -132,6 +132,30 @@ async function main() {
         await status.getByText('Project TOML saved.').waitFor();
         await load.setInputFiles(await folder('again', file('again.toml', recipe), batch));
         await status.getByText('Loaded again.toml.').waitFor();
+        const broken = await context.newPage();
+        await broken.addInitScript(() => { window.showDirectoryPicker = undefined; });
+        await broken.goto(origin);
+        const fragment = file('broken.pdb', serine.buffer.toString().replace('END\n', '') +
+            serine.buffer.toString().replaceAll('SER A   1', 'SER A   5').replace('0.000   0.000   0.000','9.000   0.000   0.000'));
+        await broken.locator('#structure-file').setInputFiles(fragment);
+        await broken.locator('#partition-system:enabled').click();
+        const policy = broken.locator('#missing-residues');
+        assert.equal(await policy.inputValue(), 'alphafold');
+        assert.match(await broken.locator('#chain-gaps').innerText(), /Chain A · residues 2–4/);
+        await policy.selectOption('error');
+        assert.equal(await broken.locator('#build-protein').isDisabled(), true);
+        const savingBroken = broken.waitForEvent('download');
+        await broken.getByRole('button',{name:'Save project'}).click();
+        const stopped = await fs.readFile(await (await savingBroken).path(),'utf8');
+        assert.match(stopped,/missing_residues = "error"/);
+        await policy.selectOption('alphafold');
+        assert.equal(await broken.locator('#build-protein').isEnabled(), true);
+        await broken.locator('#load-project-file').setInputFiles(
+            await folder('gaps', file('gaps.toml', stopped), fragment));
+        await broken.getByText('Loaded gaps.toml.').waitFor();
+        assert.equal(await policy.inputValue(), 'error');
+        assert.equal(await broken.locator('#build-protein').isDisabled(), true);
+        await broken.close();
         const mixed = await context.newPage();
         await mixed.goto(origin);
         await mixed.locator('#structure-file').setInputFiles(serine);

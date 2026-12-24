@@ -42,6 +42,15 @@ pub(super) fn details(ui: Ui, built: bool) -> Vec<Layer> {
     };
     let rows = inventory(ui);
     let settings = ui.plan.get().protein;
+    let prepared_ids = built
+        .then(|| {
+            ui.result.with(|result| {
+                result.as_ref()?.geometry["prepared"]["residue_indices"]
+                    .as_array()
+                    .cloned()
+            })
+        })
+        .flatten();
     let mut ptms: Vec<_> = part
         .protein
         .iter()
@@ -64,7 +73,10 @@ pub(super) fn details(ui: Ui, built: bool) -> Vec<Layer> {
                 .filter(|(_, r)| ids.contains(&r.id))
                 .map(|(i, r)| {
                     if built {
-                        i as u64
+                        prepared_ids
+                            .as_ref()
+                            .and_then(|values| values.iter().position(|v| v.as_u64() == Some(r.id)))
+                            .unwrap_or(i) as u64
                     } else {
                         r.preview_index.unwrap_or(r.id)
                     }
@@ -723,6 +735,81 @@ fn DisulfidePicker(
     }
 }
 
+fn selected_gaps(ui: Ui) -> Vec<ChainGap> {
+    ui.part.with(|part| {
+        ui.plan.with(|plan| {
+            part.as_ref()
+                .and_then(|p| p.protein.as_ref())
+                .into_iter()
+                .flat_map(|p| &p.gaps)
+                .filter(|gap| {
+                    plan.protein
+                        .chains
+                        .as_ref()
+                        .is_none_or(|chains| chains.contains(&gap.chain))
+                })
+                .cloned()
+                .collect()
+        })
+    })
+}
+
+pub(super) fn blocked(ui: Ui) -> bool {
+    ui.plan
+        .with(|p| p.protein.missing_residues == MissingResidues::Error)
+        && !selected_gaps(ui).is_empty()
+}
+
+#[component]
+fn GapWarning(ui: Ui) -> impl IntoView {
+    let gaps = Memo::new(move |_| {
+        selected_gaps(ui)
+            .into_iter()
+            .map(|gap| {
+                let span = if gap.right > gap.left + 1 {
+                    let first = gap.left + 1;
+                    let last = gap.right - 1;
+                    if first == last {
+                        format!("residue {first}")
+                    } else {
+                        format!("residues {first}–{last}")
+                    }
+                } else {
+                    format!("break between {} and {}", gap.left, gap.right)
+                };
+                format!("Chain {} · {span} ({:.3} nm)", gap.chain, gap.distance_nm)
+            })
+            .collect::<Vec<_>>()
+    });
+    let repair = move || {
+        ui.plan
+            .with(|p| p.protein.missing_residues == MissingResidues::AlphaFold)
+    };
+    view! {
+        <Show when=move || !gaps.with(Vec::is_empty)>
+            <div class="chain-gaps" id="chain-gaps">
+                <h3 role="alert">{move || format!("Protein chain gaps ({})", gaps.with(Vec::len))}</h3>
+                <p>"The C–N distances indicate breaks in the backbone."</p>
+                <ul>{move || gaps.get().into_iter().map(|text| view!{ <li>{text}</li> }).collect_view()}</ul>
+                <label for="missing-residues">"Missing residues"</label>
+                <select id="missing-residues" on:change=move |e| {
+                    let policy = if event_target_value(&e)=="alphafold" {MissingResidues::AlphaFold} else {MissingResidues::Error};
+                    ui.plan.update(|p| p.protein.missing_residues=policy);
+                    changed(ui);
+                }>
+                    <option value="alphafold" prop:selected=repair>"Try AlphaFold DB"</option>
+                    <option value="error" prop:selected=move || !repair()>"Stop on gaps"</option>
+                </select>
+                <p role="status">{move || if repair() {
+                    "During the build, we’ll try to fill each gap from AlphaFold DB and minimize the junctions. If any repair fails, the build will stop."
+                } else {
+                    "The build cannot continue with these gaps. Choose AlphaFold DB or load a complete structure."
+                }}</p>
+            </div>
+        </Show>
+    }
+}
+
 #[component]
 pub(super) fn ProteinPage(ui: Ui) -> impl IntoView {
     let mutation = Modal::new();
@@ -747,6 +834,7 @@ pub(super) fn ProteinPage(ui: Ui) -> impl IntoView {
         <div class="protein-layout">
             <div class="protein-controls">
                 <fieldset id="protein-options" disabled=inactive>
+                    <GapWarning ui />
                     <div class="protein-section">
                         <div class="protein-section-heading">
                             <h3>"PTMs"</h3>
@@ -835,7 +923,7 @@ pub(super) fn ProteinPage(ui: Ui) -> impl IntoView {
                         <button
                             id="build-protein"
                             type="button"
-                            disabled=inactive
+                            disabled=move || inactive() || blocked(ui)
                             on:click=move |_| {
                                 ui.set_done(Page::Protein, true);
                                 ui.go(

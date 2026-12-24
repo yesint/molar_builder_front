@@ -248,3 +248,9 @@ dialog::backdrop { background: rgb(20 37 30 / 35%); }
 #glycan-tree .reducing-end { text-anchor: start; }
 #glycan-tree .res-label { font-size: 11px; }
 #glycan-tree .glycan-selected { outline: 3px solid #275c50; outline-offset: 5px; }
+
+.chain-gaps { margin: 0 0 18px; padding: 14px; border-left: 3px solid #ac680f; background: #fff7e7; color: #553707; font-size: .9rem; }
+.chain-gaps h3 { font-size: 1rem; margin: 0; }
+.chain-gaps p { margin: 8px 0 0; }
+.chain-gaps ul { margin: 10px 0 14px; padding-left: 18px; line-height: 1.6; max-height: 13rem; overflow: auto; }
+.chain-gaps select { width: 100%; margin-top: 4px; }

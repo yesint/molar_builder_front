@@ -140,7 +140,8 @@ impl Ui {
         let confirmed = self.confirmed.get();
         !self.health.get().is_null()
             && self.components_ready()
-            && (!self.has_protein() || confirmed[Page::Protein as usize])
+            && (!self.has_protein()
+                || (confirmed[Page::Protein as usize] && !protein::blocked(self)))
             && (!self.has_ligands() || confirmed[Page::Ligands as usize])
             && if self.plan.with(|p| p.membrane.is_some()) {
                 confirmed[Page::Membrane as usize]
@@ -189,6 +190,12 @@ impl Ui {
             self.plan.update(|v| {
                 v.partition = Some(p.id.clone());
                 if initialize_protein {
+                    if p.protein
+                        .as_ref()
+                        .is_some_and(|protein| !protein.gaps.is_empty())
+                    {
+                        v.protein.missing_residues = MissingResidues::AlphaFold;
+                    }
                     v.protein.ss_bonds = p
                         .protein
                         .iter()
